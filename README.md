@@ -93,7 +93,7 @@ Procyon is new. No analysis has been implemented, and no plan is `active` yet.
 
 - **Written and tested locally** — the three checks above, `scripts/fetch_plans.py`, and
   `workflow/common.smk` (against Snakemake 9). `.github/workflows/ci.yml` runs them in a job named
-  `build`; it has not yet run on GitHub.
+  `build`, which passes on `main`.
 - **Specified, not built** — the CI job that runs each analysis's `ci` target inside the plan's
   container and compares the result with `reference/ci/`; the trusted pipeline that runs `full`
   after a merge, writes `reference/full/` and evaluates the acceptance criteria; a checker for
@@ -106,7 +106,7 @@ Procyon is new. No analysis has been implemented, and no plan is `active` yet.
   There is no worker, no claims repository and no auto-merge.
 - **Human setup outstanding** — the teams `@eic/procyon-humans` and
   `@eic/procyon-analysis-reviewers` named in the `CODEOWNERS` files; branch protection requiring
-  the `build` check; a `PLANS_READ_TOKEN` secret for as long as ProcyonAnalyses is private.
+  the `build` check.
 
 ## License
 
