@@ -103,7 +103,7 @@ def test_container_commands(tmp_path: pathlib.Path):
     assert wrap("none") == inner
     script = "snakemake --config 'a=b c' ci"
     assert wrap("apptainer") == [
-        "apptainer", "exec", "--cleanenv", "--no-home",
+        "apptainer", "exec", "--cleanenv", "--home", str(tmp_path / ".snakemake" / "home"),
         "--bind", str(tmp_path), "--bind", str(outside), "--pwd", str(tmp_path),
         f"docker://{IMAGE}", "bash", "-c", script,
     ]  # fmt: skip

@@ -6,9 +6,6 @@ on:
   schedule:
     - cron: "17 5 * * 1"
   workflow_dispatch:
-  push:
-    branches: [ccr-bda22fee-huikkf]
-    paths: [".github/workflows/datasets.yml"]
 
 permissions:
   contents: read

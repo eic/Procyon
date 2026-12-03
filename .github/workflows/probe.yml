@@ -1,4 +1,4 @@
-# Temporary: Apptainer isolation from the host, and Snakemake run from the host.
+# Temporary: Apptainer isolation from the host.
 name: probe
 
 on:
@@ -27,18 +27,12 @@ jobs:
           sudo apt-get install -y -q apptainer squashfuse fuse2fs > /dev/null
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: In the container, from a polluted host
+        shell: bash -e -o pipefail {0}
         run: |
           mkdir -p ~/.local/lib/python3.13/site-packages/uproot
           echo 'raise ImportError("the host home directory reached the container")' > ~/.local/lib/python3.13/site-packages/uproot/__init__.py
           export PROCYON_APPTAINER_CACHEDIR="$PWD/.apptainer"
           mkdir -p /tmp/hostile && echo 'raise ImportError("the host PYTHONPATH reached the container")' > /tmp/hostile/awkward.py
           PYTHONPATH=/tmp/hostile python3 scripts/run_analysis.py "$ANALYSIS" 2>&1 | grep -v "Copying blob\|Copying config\|Writing manifest\|Getting image"
-      - name: Snakemake from the host
-        run: |
-          rm -rf results .snakemake
-          export PROCYON_APPTAINER_CACHEDIR="$PWD/.apptainer"
-          snakemake --version
-          python3 scripts/run_analysis.py "$ANALYSIS" --profile probe/profile --print-command
-          PYTHONPATH=/tmp/hostile python3 scripts/run_analysis.py "$ANALYSIS" --profile probe/profile 2>&1 | grep -v "Copying blob\|Copying config\|Writing manifest\|Getting image"
       - if: always()
         run: ls -ln results/$ANALYSIS/ci | head; du -sh .apptainer; df -h / | tail -1

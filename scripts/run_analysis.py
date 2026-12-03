@@ -33,6 +33,7 @@ nodes see, and ``--runtime apptainer``.
 
 Under Apptainer the container gets neither the caller's environment nor the caller's home
 directory, in either way of running, so that what a login node has loaded cannot reach a result.
+Its home is a directory of the checkout instead.
 The Slurm options are ignored for the CI sample, which is small enough to run where the caller is.
 
 Defaults come from the environment, so that a worker's operator sets them once:
@@ -68,8 +69,9 @@ import fetch_plans
 ROOT = check_layout.ROOT
 RUNTIMES = ("apptainer", "docker", "podman")
 # Apptainer passes the caller's environment and home directory into the container unless told not
-# to; a module loaded on a login node or a package under ~/.local would then change a result.
-APPTAINER_ISOLATION = ("--cleanenv", "--no-home")
+# to; a module loaded on a login node or a package under ~/.local would then change a result. The
+# container gets an empty home of its own instead, below the repository's ignored .snakemake/.
+APPTAINER_HOME = ".snakemake/home"
 DOCKER_IDENTITY = ("-e", "HOME=/tmp", "-e", "USER=procyon", "-e", "LOGNAME=procyon")
 
 
@@ -152,7 +154,8 @@ def container_command(
         return inner
     if runtime == "apptainer":
         binding = [argument for path in paths for argument in ("--bind", str(path))]
-        return ["apptainer", "exec", *APPTAINER_ISOLATION, *binding, "--pwd", str(root), f"docker://{image}",
+        isolation = ["--cleanenv", "--home", str(root / APPTAINER_HOME)]
+        return ["apptainer", "exec", *isolation, *binding, "--pwd", str(root), f"docker://{image}",
                 "bash", "-c", script]  # fmt: skip
     if runtime in ("docker", "podman"):
         binding = [argument for path in paths for argument in ("-v", f"{path}:{path}")]
@@ -274,6 +277,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.print_command:
         print(shlex.join(command))
         return 0
+    if runtime == "apptainer":
+        (root / APPTAINER_HOME).mkdir(parents=True, exist_ok=True)
 
     if args.check_datasets:
         return 0 if step(f"{args.analysis}: dataset manifests against the storage", command, root, environment) else 1
