@@ -29,6 +29,8 @@ python3 scripts/run_analysis.py <Area>/<AnalysisName> --sample full        # the
 
 It fetches the pinned plans, starts the container with Apptainer, Docker or Podman (or, with
 `--runtime none`, runs where it is: inside `eic-shell`), runs the target, and checks the tables.
+Under Apptainer the image is the unpacked copy on CVMFS, where there is one and it was built from
+the digest the plan pins; otherwise Apptainer builds it from the registry, once.
 CI runs the same command. On a cluster, `--slurm-account` and `--slurm-partition` submit the jobs
 of the full sample through Slurm; `--help` describes that mode, which has not yet been run on a
 cluster.

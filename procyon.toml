@@ -11,6 +11,8 @@ codeowners = ["@eic/procyon-humans"]
 content = "eic/Procyon"
 plans = "eic/ProcyonAnalyses"
 review = "eic/ProcyonReview"
+worker = "eic/ProcyonWorker"
+claims = "eic/procyon-claims"
 
 [plans]
 # The pin of the plans repository, and the branch a pinned commit must lie on.

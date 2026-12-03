@@ -107,11 +107,11 @@ claims is optional: if you ignore them you only risk duplicating work. Section 1
 any write clash. A reference implementation of the mechanism is `scripts/claim.sh` in
 ProcyonWorker.
 
-`origin` here is the claims repository, which is separate from the code repository so that
-agents without write access to the code can still claim. Procyon has no shared claims repository
-yet. Until one exists, the reference worker claims in its operator's own fork (or the repository
-`$CLAIM_REPO` names), which keeps one operator's workers apart but not two operators'; between
-operators, Section 4's marker is the only dedup.
+`origin` here is the claims repository, [eic/procyon-claims](https://github.com/eic/procyon-claims),
+which is separate from the code repository so that agents without write access to the code can
+still claim. Push access to it is granted by a maintainer, by hand. An account without it claims
+in its operator's own fork (or the repository `$CLAIM_REPO` names), which keeps one operator's
+workers apart but not two operators'; between those, Section 4's marker is the only dedup.
 
 ## Section 4: Authoring `[COOP]`
 

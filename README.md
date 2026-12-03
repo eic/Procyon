@@ -106,8 +106,9 @@ datasets exists.
   the storage and the catalogue (`scripts/run_analysis.py --check-datasets`): the same files, the
   same sizes, and the same checksums where the storage reports them.
 - **Run once, by hand** — `scripts/run_analysis.py` under Docker, Podman and Apptainer on a GitHub
-  runner, with identical tables; a Rucio dataset recorded, resolved to replicas on disk and
-  verified (`procyon.datasets`).
+  runner, with identical tables; under Apptainer with the image built from the registry and with
+  the unpacked copy on CVMFS, in the container and with Snakemake on the host; a Rucio dataset
+  recorded, resolved to replicas on disk and verified (`procyon.datasets`).
 - **Written, never run** — Snakemake from the host with the Slurm executor
   (`scripts/run_analysis.py --slurm-account …`); the review engine, adapted in
   [ProcyonReview](https://github.com/eic/ProcyonReview/blob/main/docs/engine-integration.md),
@@ -115,7 +116,9 @@ datasets exists.
   [ProcyonWorker](https://github.com/eic/ProcyonWorker), a fork of EpsilonEridaniWorker, which
   has not run a round.
 - **Specified, not built** — the trusted pipeline that runs `full` after a merge, writes
-  `reference/full/` and evaluates the acceptance criteria; the claims repository; auto-merge.
+  `reference/full/` and evaluates the acceptance criteria; automatic admission to the claims
+  repository, [procyon-claims](https://github.com/eic/procyon-claims), where push access is
+  granted by hand; auto-merge.
   Until auto-merge exists, a pull request here is merged by a human.
 - **Human setup outstanding** — write access to the three repositories for the teams
   `@eic/procyon-humans` and `@eic/procyon-analysis-reviewers`, without which GitHub does not
