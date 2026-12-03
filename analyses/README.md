@@ -86,3 +86,21 @@ under its identifier stops the workflow instead of changing the result. The size
 always, the checksum where the storage reports one;
 `python3 -m procyon.datasets check --manifest <file> --checksums` reads every file and recomputes
 the checksums. The CI sample is a fixed list of files chosen for size, never for content.
+
+A manifest is written by `python3 -m procyon.datasets record`, in the container, and not edited:
+
+| Dataset kind | What the manifest pins | Where a file is read from |
+| --- | --- | --- |
+| `xrootd` (identifier `EPIC/<path>`) | Every file of the directory: name, size, Adler-32. | `[storage] xrootd_epic` of `procyon.toml`, then `<path>/<name>`. |
+| `rucio` (identifier `<scope>:<name>`) | The catalogue's listing of the dataset by number of files, total size and a SHA-256 digest; the files of the CI sample by name, size, Adler-32. | A replica on disk that the catalogue names, asked for at run time. Never tape. |
+
+A Rucio dataset can hold tens of thousands of files, so its manifest does not list them and a
+Snakefile cannot read the full sample from it. A rule writes the listing,
+
+```bash
+python3 -m procyon.datasets resolve --manifest {input.manifest} --sample {SAMPLE} --output {output}
+```
+
+which fails unless the catalogue still lists what the manifest's digest pins, and the rules that
+fan out over files depend on it through a Snakemake checkpoint. Group files into jobs: a job per
+file is tens of thousands of jobs.
