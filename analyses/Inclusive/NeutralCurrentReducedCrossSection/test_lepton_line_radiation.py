@@ -22,6 +22,22 @@ def save(directory: pathlib.Path, name: str, before: list[bool], after: list[boo
     return str(photons), str(kinematics)
 
 
+PLAN = {
+    "datasets": [
+        {"key": "low", "tier": "generator", "parameters": {"q2_min": 1}},
+        {"key": "high", "tier": "generator", "parameters": {"q2_min": 10}},
+        {"key": "reco", "tier": "simulation", "parameters": {"q2_min": 1}},
+    ],
+    "parameters": {"beam": {"lepton": "electron", "lepton_energy": 5.0, "crossing_angle": 0.025}},
+}
+
+
+def write_plan(directory: pathlib.Path) -> str:
+    path = directory / "analysis.yaml"
+    path.write_text(yaml.safe_dump(PLAN, sort_keys=False), encoding="utf-8")
+    return str(path)
+
+
 def test_rows_combine_the_files_of_a_sample(tmp_path):
     low = [
         save(tmp_path, "low1", [True, False, False], [True, False, True], [1.2, 0.1, 0.5]),
@@ -29,7 +45,7 @@ def test_rows_combine_the_files_of_a_sample(tmp_path):
     ]
     high = [save(tmp_path, "high", [False, False], [False, False], [0.3, 0.4])]
     table = tmp_path / "out" / "lepton_line_radiation.yaml"
-    arguments = []
+    arguments = ["--plan", write_plan(tmp_path)]
     for key, files in (("low", low), ("high", high)):
         arguments += ["--dataset", key, "--photons", *(p for p, _ in files), "--kinematics", *(k for _, k in files)]
     assert lepton_line_radiation.main([*arguments, "--table", str(table)]) == 0
@@ -39,14 +55,31 @@ def test_rows_combine_the_files_of_a_sample(tmp_path):
     columns = {c["header"]["name"]: ([v["value"] for v in c["values"]], c["header"]["units"])
                for c in document["dependent_variables"]}
     assert columns == {
+        "q2_min": ([1.0, 10.0], "GeV^2"),
         "events": ([4, 2], ""),
         "events_photon_before_hard_scattering": ([1, 0], ""),
         "fraction_photon_before_hard_scattering": ([0.25, 0.0], ""),
         "events_photon_after_hard_scattering": ([2, 0], ""),
         "fraction_photon_after_hard_scattering": ([0.5, 0.0], ""),
-        "events_x_above_one": ([1, 0], ""),
-        "fraction_x_above_one": ([0.25, 0.0], ""),
+        "events_truth_x_above_one": ([1, 0], ""),
+        "fraction_truth_x_above_one": ([0.25, 0.0], ""),
     }
+    for variable in document["dependent_variables"]:
+        assert variable["qualifiers"] == [
+            {"name": "beam lepton", "value": "electron", "units": ""},
+            {"name": "beam lepton_energy", "value": 5.0, "units": "GeV"},
+            {"name": "beam crossing_angle", "value": 0.025, "units": "rad"},
+            {"name": "tier", "value": "generator", "units": ""},
+        ]
+
+
+def test_datasets_of_several_tiers_are_an_error(tmp_path):
+    photons, kinematics = save(tmp_path, "a", [False], [False], [0.1])
+    arguments = ["--plan", write_plan(tmp_path), "--table", str(tmp_path / "t.yaml")]
+    for key in ("low", "reco"):
+        arguments += ["--dataset", key, "--photons", photons, "--kinematics", kinematics]
+    with pytest.raises(SystemExit):
+        lepton_line_radiation.main(arguments)
 
 
 def test_files_that_do_not_hold_the_same_events_are_an_error(tmp_path):

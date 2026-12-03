@@ -37,11 +37,14 @@ rule truth_kinematics:
         plan=PLAN_FILE,
         manifest=lambda wildcards: MANIFEST[wildcards.dataset],
         script=f"{HERE}/truth_kinematics.py",
+        driver=f"{HERE}/per_file.py",
     output:
         f"{RESULTS}/truth_kinematics/{{dataset}}/{{name}}.npz",
+    log:
+        f"{RESULTS}/logs/truth_kinematics/{{dataset}}/{{name}}.log",
     shell:
         "python3 {input.script:q} --plan {input.plan:q} --manifest {input.manifest:q}"
-        " --name {wildcards.name:q} --output {output:q}"
+        " --name {wildcards.name:q} --output {output:q} > {log:q} 2>&1"
 
 
 # T0.1: the deliverable truth_event_counts and the quantity max_fraction_below_threshold.
@@ -53,6 +56,8 @@ rule truth_event_counts:
     output:
         table=f"{RESULTS}/truth_event_counts.yaml",
         acceptance=f"{RESULTS}/acceptance/T0.1.yaml",
+    log:
+        f"{RESULTS}/logs/truth_event_counts.log",
     params:
         datasets=" ".join(
             f"--dataset {shlex.quote(key)} " + " ".join(shlex.quote(path) for path in KINEMATICS[key])
@@ -60,7 +65,7 @@ rule truth_event_counts:
         ),
     shell:
         "python3 {input.script:q} --plan {input.plan:q} {params.datasets}"
-        " --table {output.table:q} --acceptance {output.acceptance:q}"
+        " --table {output.table:q} --acceptance {output.acceptance:q} > {log:q} 2>&1"
 
 
 # T0.2, per file: whether a photon is emitted from the lepton line of each event, before and
@@ -70,21 +75,28 @@ rule lepton_line_photons:
         plan=PLAN_FILE,
         manifest=lambda wildcards: MANIFEST[wildcards.dataset],
         script=f"{HERE}/lepton_line_photons.py",
+        driver=f"{HERE}/per_file.py",
     output:
         f"{RESULTS}/lepton_line_photons/{{dataset}}/{{name}}.npz",
+    log:
+        f"{RESULTS}/logs/lepton_line_photons/{{dataset}}/{{name}}.log",
     shell:
         "python3 {input.script:q} --plan {input.plan:q} --manifest {input.manifest:q}"
-        " --name {wildcards.name:q} --output {output:q}"
+        " --name {wildcards.name:q} --output {output:q} > {log:q} 2>&1"
 
 
-# T0.2: the deliverable lepton_line_radiation, from the photon flags and the truth-level x of T0.1.
+# T0.2: the deliverable lepton_line_radiation, from the photon flags and the truth-level x of T0.1,
+# with the q2_min of each sample and the plan's beams.
 rule lepton_line_radiation:
     input:
+        plan=PLAN_FILE,
         script=f"{HERE}/lepton_line_radiation.py",
         photons=[path for key in GENERATOR for path in PHOTONS[key]],
         kinematics=[path for key in GENERATOR for path in KINEMATICS[key]],
     output:
         table=f"{RESULTS}/lepton_line_radiation.yaml",
+    log:
+        f"{RESULTS}/logs/lepton_line_radiation.log",
     params:
         datasets=" ".join(
             f"--dataset {shlex.quote(key)}"
@@ -93,4 +105,4 @@ rule lepton_line_radiation:
             for key in GENERATOR
         ),
     shell:
-        "python3 {input.script:q} {params.datasets} --table {output.table:q}"
+        "python3 {input.script:q} --plan {input.plan:q} {params.datasets} --table {output.table:q} > {log:q} 2>&1"

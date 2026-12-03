@@ -31,6 +31,10 @@ python3 scripts/run_analysis.py Inclusive/NeutralCurrentReducedCrossSection --sa
 The CI sample is the smallest file of each generator-level dataset, read completely. Input
 files are read where they are, over XRootD; nothing is copied.
 
+Each job writes what it prints to a log below `RESULTS/logs/`, named like its output; the jobs
+that read a file log there what was verified about it. The two per-file rules share one driver,
+`per_file.py`, which reads the plan's beams, verifies the file and writes the arrays.
+
 ## How T0.1 is computed
 
 1. `truth_kinematics` (one job per file) verifies the file against the manifest
@@ -59,7 +63,7 @@ refers to, and `events_below_q2_min`, the numerator of the fraction.
 1. `lepton_line_photons` (one job per file) verifies and reads the file as `truth_kinematics`
    does, follows the same lepton line, and records for every event whether a photon is emitted
    from it before and after the hard scattering
-   ([`procyon.hepmc3.lepton_line_radiation`](../../../procyon/hepmc3.py)). It writes two boolean
+   ([`procyon.hepmc3.lepton_line_photons`](../../../procyon/hepmc3.py)). It writes two boolean
    arrays, one element per event; this intermediate file is not a deliverable.
 2. `lepton_line_radiation` combines them with the per-file x of `truth_kinematics` and writes the
    deliverable `lepton_line_radiation`.
@@ -84,6 +88,18 @@ the table. An event that radiates both before and after the hard scattering coun
 columns. Besides the fractions, the table carries their numerators: the number of events with a
 photon before, with a photon after, and with x above one (strictly greater). An x that is not
 finite stops the workflow, since it can be counted on neither side.
+
+A zero in the columns of emission after the hard scattering means that the records hold no
+photon leaving a vertex of the lepton line after the hard-scattering vertex, in the
+parent–daughter links of the record. The count documents the event record as the generator wrote
+it; it is not a statement that final-state QED radiation was absent from the simulation, which a
+generator may have recorded in another form or not at all.
+
+The table also carries `q2_min`, the generator-level Q² threshold of each sample, read from the
+plan. The x columns are named `truth_x_above_one`, for the truth-level x of convention 1. Every
+dependent column carries HEPData qualifiers that say what the numbers are: the beams of the plan
+(`parameters.beam`, energies in GeV and the crossing angle in rad, as the project conventions
+state them) and the tier of the samples (`generator`).
 
 ## Datasets
 

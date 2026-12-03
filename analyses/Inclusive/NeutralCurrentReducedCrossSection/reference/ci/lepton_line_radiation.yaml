@@ -9,8 +9,48 @@ independent_variables:
   - value: evgen_q2_1000
 dependent_variables:
 - header:
+    name: q2_min
+    units: GeV^2
+  qualifiers:
+  - &id001
+    name: beam lepton
+    value: electron
+    units: ''
+  - &id002
+    name: beam hadron
+    value: proton
+    units: ''
+  - &id003
+    name: beam lepton_energy
+    value: 10.0
+    units: GeV
+  - &id004
+    name: beam hadron_energy
+    value: 100.0
+    units: GeV
+  - &id005
+    name: beam crossing_angle
+    value: 0.025
+    units: rad
+  - &id006
+    name: tier
+    value: generator
+    units: ''
+  values:
+  - value: 1.0
+  - value: 10.0
+  - value: 100.0
+  - value: 1000.0
+- header:
     name: events
     units: ''
+  qualifiers:
+  - *id001
+  - *id002
+  - *id003
+  - *id004
+  - *id005
+  - *id006
   values:
   - value: 999176
   - value: 999993
@@ -19,6 +59,13 @@ dependent_variables:
 - header:
     name: events_photon_before_hard_scattering
     units: ''
+  qualifiers:
+  - *id001
+  - *id002
+  - *id003
+  - *id004
+  - *id005
+  - *id006
   values:
   - value: 4886
   - value: 6582
@@ -27,6 +74,13 @@ dependent_variables:
 - header:
     name: fraction_photon_before_hard_scattering
     units: ''
+  qualifiers:
+  - *id001
+  - *id002
+  - *id003
+  - *id004
+  - *id005
+  - *id006
   values:
   - value: 0.004890029384212591
   - value: 0.006582046074322521
@@ -35,6 +89,13 @@ dependent_variables:
 - header:
     name: events_photon_after_hard_scattering
     units: ''
+  qualifiers:
+  - *id001
+  - *id002
+  - *id003
+  - *id004
+  - *id005
+  - *id006
   values:
   - value: 0
   - value: 0
@@ -43,22 +104,43 @@ dependent_variables:
 - header:
     name: fraction_photon_after_hard_scattering
     units: ''
+  qualifiers:
+  - *id001
+  - *id002
+  - *id003
+  - *id004
+  - *id005
+  - *id006
   values:
   - value: 0.0
   - value: 0.0
   - value: 0.0
   - value: 0.0
 - header:
-    name: events_x_above_one
+    name: events_truth_x_above_one
     units: ''
+  qualifiers:
+  - *id001
+  - *id002
+  - *id003
+  - *id004
+  - *id005
+  - *id006
   values:
   - value: 2570
   - value: 0
   - value: 0
   - value: 0
 - header:
-    name: fraction_x_above_one
+    name: fraction_truth_x_above_one
     units: ''
+  qualifiers:
+  - *id001
+  - *id002
+  - *id003
+  - *id004
+  - *id005
+  - *id006
   values:
   - value: 0.00257211942640736
   - value: 0.0

@@ -1,10 +1,13 @@
 """The deliverable ``lepton_line_radiation``: how much of each generator-level sample radiates from the lepton line.
 
-For each sample: the number of events; the number and the fraction of events in which a photon
-is emitted from the lepton line before the hard scattering, and likewise after it; and the number
-and the fraction of events whose truth-level x exceeds one. An event can radiate both before and
-after, and then counts in both. Events are counted unweighted, every event of every file read,
-with nothing selected; an x that is not finite stops the computation.
+For each sample: its generator-level Q² threshold ``q2_min``; the number of events; the number
+and the fraction of events in which a photon is emitted from the lepton line before the hard
+scattering, and likewise after it; and the number and the fraction of events whose truth-level x
+(convention 1) exceeds one. An event can radiate both before and after, and then counts in both.
+Events are counted unweighted, every event of every file read, with nothing selected; an x that is
+not finite stops the computation. Every dependent column is qualified by the beams of the plan
+(``parameters.beam``, in the units of the project conventions) and by the tier of the samples, so
+that the table can be read without the note.
 """
 
 from __future__ import annotations
@@ -14,10 +17,15 @@ import pathlib
 import sys
 
 import numpy as np
+import yaml
 
-from procyon.tables import column, write_table
+from procyon.tables import column, qualifier, write_table
 
-COUNTS = ("photon_before_hard_scattering", "photon_after_hard_scattering", "x_above_one")
+COUNTS = ("photon_before_hard_scattering", "photon_after_hard_scattering", "truth_x_above_one")
+
+# The units of the entries of the plan's parameters.beam: energies in GeV and angles in rad
+# (project conventions, "Units"); the species are names.
+BEAM_UNITS = {"lepton": "", "hadron": "", "lepton_energy": "GeV", "hadron_energy": "GeV", "crossing_angle": "rad"}
 
 
 def summarise(photons: list[pathlib.Path], kinematics: list[pathlib.Path]) -> dict[str, int | float]:
@@ -40,7 +48,7 @@ def summarise(photons: list[pathlib.Path], kinematics: list[pathlib.Path]) -> di
             events += len(x)
             counts["photon_before_hard_scattering"] += int(np.count_nonzero(before))
             counts["photon_after_hard_scattering"] += int(np.count_nonzero(after))
-            counts["x_above_one"] += int(np.count_nonzero(x > 1.0))
+            counts["truth_x_above_one"] += int(np.count_nonzero(x > 1.0))
     if events == 0:
         raise ValueError("a sample without events has no fractions")
     row: dict[str, int | float] = {"events": events}
@@ -52,6 +60,7 @@ def summarise(photons: list[pathlib.Path], kinematics: list[pathlib.Path]) -> di
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--plan", type=pathlib.Path, required=True, help="the plan's analysis.yaml")
     parser.add_argument("--dataset", action="append", required=True, help="a dataset key of the plan")
     parser.add_argument(
         "--photons", nargs="+", action="append", required=True, type=pathlib.Path,
@@ -66,11 +75,25 @@ def main(argv: list[str] | None = None) -> int:
     if not len(args.dataset) == len(args.photons) == len(args.kinematics):
         parser.error("give --photons and --kinematics once for each --dataset")
 
+    plan = yaml.safe_load(args.plan.read_text(encoding="utf-8"))
+    entries = {dataset["key"]: dataset for dataset in plan["datasets"]}
+    tiers = {entries[key]["tier"] for key in args.dataset}
+    if len(tiers) != 1:
+        parser.error(f"the datasets are of several tiers, {sorted(tiers)}, and the table qualifies them by one")
+    qualifiers = [
+        *(qualifier(f"beam {name}", value, BEAM_UNITS[name]) for name, value in plan["parameters"]["beam"].items()),
+        qualifier("tier", tiers.pop(), ""),
+    ]
+
+    q2_min = [float(entries[key]["parameters"]["q2_min"]) for key in args.dataset]
     rows = [summarise(photons, kinematics) for photons, kinematics in zip(args.photons, args.kinematics, strict=True)]
     write_table(
         args.table,
         independent=[column("dataset", "", args.dataset)],
-        dependent=[column(name, "", [row[name] for row in rows]) for name in rows[0]],
+        dependent=[
+            column("q2_min", "GeV^2", q2_min, qualifiers),
+            *(column(name, "", [row[name] for row in rows], qualifiers) for name in rows[0]),
+        ],
     )
     return 0
 

@@ -3,7 +3,8 @@
 Result tables are in the HEPData YAML table format (project convention 22): one file per table,
 with ``independent_variables`` and ``dependent_variables``, each a header with a name and units
 and a list of values. Every column declares its units; a dimensionless one declares ``""``
-(convention 3).
+(convention 3). A dependent variable may carry HEPData ``qualifiers``: the conditions every one
+of its values holds under, each a name, a value and units.
 """
 
 from __future__ import annotations
@@ -20,9 +21,19 @@ def _plain(value: object) -> object:
     return value.item() if isinstance(value, np.generic) else value
 
 
-def column(name: str, units: str, values: Iterable[object]) -> dict:
-    """One variable of a table: its header and its values, in row order."""
-    return {"header": {"name": name, "units": units}, "values": [{"value": _plain(value)} for value in values]}
+def qualifier(name: str, value: object, units: str) -> dict:
+    """One qualifier of a dependent variable, for ``column``."""
+    return {"name": name, "value": _plain(value), "units": units}
+
+
+def column(name: str, units: str, values: Iterable[object], qualifiers: Iterable[dict] = ()) -> dict:
+    """One variable of a table: its header, its qualifiers if it has any, and its values, in row order."""
+    variable: dict = {"header": {"name": name, "units": units}}
+    qualifiers = list(qualifiers)
+    if qualifiers:
+        variable["qualifiers"] = qualifiers
+    variable["values"] = [{"value": _plain(value)} for value in values]
+    return variable
 
 
 def _write(path: str | pathlib.Path, document: object) -> None:

@@ -13,7 +13,7 @@ level"): 1 is a final-state particle, 4 a beam particle.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from typing import NamedTuple
 
 import awkward as ak
@@ -52,11 +52,15 @@ class LeptonLine(NamedTuple):
     scattered_lepton: np.ndarray
 
 
-class LeptonLineRadiation(NamedTuple):
+class LeptonLinePhotons(NamedTuple):
     """Per event, whether a photon is emitted from the lepton line before and after the hard scattering."""
 
     photon_before: np.ndarray
     photon_after: np.ndarray
+
+
+# The keys of ``BRANCHES`` that ``lepton_line_photons`` reads: the particle identities and the graph.
+LEPTON_LINE_PHOTONS_FIELDS = ("pid", "status", "links1", "links2")
 
 
 def iterate_events(
@@ -79,6 +83,19 @@ def iterate_events(
             if not np.all(ak.to_numpy(events["momentum_unit"]) == MOMENTUM_UNIT_GEV):
                 raise RecordError(f"{path}: events {start}..{stop} are not all in GeV")
             yield events
+
+
+def concatenate(chunks: Iterable[tuple[np.ndarray, ...]], path: str) -> dict[str, np.ndarray]:
+    """The per-event arrays of the chunks of one file, joined in order and keyed by their field names.
+
+    ``chunks`` are NamedTuples of one type with one array per field, one element per event, as
+    the functions of this module return them for the chunks of ``iterate_events``. A file that
+    gave no chunk holds no events, which is an error.
+    """
+    chunks = list(chunks)
+    if not chunks:
+        raise ValueError(f"{path} holds no events")
+    return {field: np.concatenate([getattr(chunk, field) for chunk in chunks]) for field in chunks[0]._fields}
 
 
 def _first(mask: np.ndarray) -> int:
@@ -222,7 +239,7 @@ def lepton_line(events: dict[str, ak.Array], lepton_pid: int, hadron_pid: int) -
     )
 
 
-def lepton_line_radiation(events: dict[str, ak.Array], lepton_pid: int, hadron_pid: int) -> LeptonLineRadiation:
+def lepton_line_photons(events: dict[str, ak.Array], lepton_pid: int, hadron_pid: int) -> LeptonLinePhotons:
     """Whether a photon is emitted from the lepton line of each event, before and after the hard scattering.
 
     The lepton line is the one ``lepton_line`` follows, and its vertices are the end vertices of
@@ -231,7 +248,7 @@ def lepton_line_radiation(events: dict[str, ak.Array], lepton_pid: int, hadron_p
     line with more than one incoming particle. A photon is emitted from the line where a photon
     is among the outgoing particles of one of its vertices; the emission is before the hard
     scattering at a vertex that precedes it along the line, and after it at one that follows.
-    Only the ``pid``, ``status`` and link fields of ``events`` are read.
+    Only the fields ``LEPTON_LINE_PHOTONS_FIELDS`` of ``events`` are read.
 
     Raises ``RecordError``, naming the first offending event of the chunk, where ``lepton_line``
     would, where the line does not have exactly one vertex with more than one incoming particle,
@@ -260,4 +277,4 @@ def lepton_line_radiation(events: dict[str, ak.Array], lepton_pid: int, hadron_p
             f"event {event} of the chunk: the lepton line has {hard_scatterings[event]} vertices"
             " with more than one incoming particle, not one"
         )
-    return LeptonLineRadiation(photon_before=before, photon_after=after)
+    return LeptonLinePhotons(photon_before=before, photon_after=after)

@@ -8,7 +8,14 @@ ak = pytest.importorskip("awkward")
 np = pytest.importorskip("numpy")
 pytest.importorskip("uproot")
 
-from procyon.hepmc3 import RecordError, lepton_line, lepton_line_radiation  # noqa: E402
+from procyon.hepmc3 import (  # noqa: E402
+    LEPTON_LINE_PHOTONS_FIELDS,
+    LeptonLinePhotons,
+    RecordError,
+    concatenate,
+    lepton_line,
+    lepton_line_photons,
+)
 
 
 def record(*events: tuple[list[tuple[int, int]], list[tuple[int, int]]]) -> dict:
@@ -118,14 +125,14 @@ QUARK_PHOTON = (
 
 
 def test_radiation_before_and_after_the_hard_scattering():
-    radiation = lepton_line_radiation(record(PLAIN, RADIATIVE, AFTER_ONLY, QUARK_PHOTON), 11, 2212)
+    radiation = lepton_line_photons(record(PLAIN, RADIATIVE, AFTER_ONLY, QUARK_PHOTON), 11, 2212)
     assert radiation.photon_before.tolist() == [False, True, False, False]
     assert radiation.photon_after.tolist() == [False, True, True, False]
 
 
-def test_radiation_needs_no_momenta():
-    events = {key: value for key, value in record(RADIATIVE).items() if key not in ("px", "py", "pz", "energy")}
-    radiation = lepton_line_radiation(events, 11, 2212)
+def test_radiation_reads_only_its_declared_fields():
+    events = {key: value for key, value in record(RADIATIVE).items() if key in LEPTON_LINE_PHOTONS_FIELDS}
+    radiation = lepton_line_photons(events, 11, 2212)
     assert radiation.photon_before.tolist() == [True] and radiation.photon_after.tolist() == [True]
 
 
@@ -143,4 +150,20 @@ def test_radiation_needs_no_momenta():
 )
 def test_a_record_without_one_hard_scattering_on_the_lepton_line_is_an_error(event, message):
     with pytest.raises(RecordError, match=f"event 1 of the chunk.*{message}"):
-        lepton_line_radiation(record(PLAIN, event), 11, 2212)
+        lepton_line_photons(record(PLAIN, event), 11, 2212)
+
+
+def test_concatenate_joins_the_chunks_of_a_file_in_order():
+    chunks = [
+        LeptonLinePhotons(photon_before=np.array([True, False]), photon_after=np.array([False, False])),
+        LeptonLinePhotons(photon_before=np.array([False]), photon_after=np.array([True])),
+    ]
+    arrays = concatenate(iter(chunks), "file.root")
+    assert list(arrays) == ["photon_before", "photon_after"]
+    assert arrays["photon_before"].tolist() == [True, False, False]
+    assert arrays["photon_after"].tolist() == [False, False, True]
+
+
+def test_concatenate_of_a_file_without_events_is_an_error():
+    with pytest.raises(ValueError, match=r"file\.root holds no events"):
+        concatenate(iter([]), "file.root")
