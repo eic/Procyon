@@ -1,0 +1,8 @@
+# Capabilities the shared EIC software lacks and this repository stands in for.
+#
+# One entry per capability, ordered by id; analyses/README.md defines every key and
+# scripts/check_layout.py checks them. Whether the shared version is asked for is a human
+# decision, recorded in the plans repository under StackRequests/: declare the gap here, and
+# never open an issue, a pull request or a production request in an upstream project.
+schema_version: 1
+gaps: []

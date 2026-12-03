@@ -106,3 +106,61 @@ python3 -m procyon.datasets resolve --manifest {input.manifest} --sample {SAMPLE
 which fails unless the catalogue still lists what the manifest's digest pins, and the rules that
 fan out over files depend on it through a Snakemake checkpoint. Group files into jobs: a job per
 file is tens of thousands of jobs.
+
+## Stack gaps
+
+A plan never waits for the shared EIC software: where it lacks a capability, a target builds it
+here, at analysis level. Such code is a stand-in. It is declared, so that a human can ask the
+upstream project for the shared version, and so that it can be found and deleted once the stack
+provides it.
+
+Declare each stand-in in `procyon/stack_gaps.yaml`, in the pull request that adds it:
+
+```yaml
+schema_version: 1
+gaps:
+  - id: scattered-electron-finder        # lowercase words joined by hyphens; never reused or renamed
+    home: EICrecon                       # where a shared implementation would belong
+    summary: >-                          # what the stack would have to provide, for a reader upstream
+      A scattered-electron finder for neutral-current DIS that uses no generator information.
+    interface: >-                        # what it consumes and produces, in the stack's own vocabulary
+      Consumes edm4eic::ReconstructedParticle and edm4eic::Cluster collections; produces one
+      edm4eic::ReconstructedParticle candidate per event, or none.
+    paths:                               # the stand-in: tracked files under procyon/ or analyses/
+      - procyon/electron_finder.py
+    validation:                          # optional: the tests and reference tables that validate it
+      - procyon/test_electron_finder.py
+    needed_by:                           # the plan targets that need it
+      - {analysis: Inclusive/NeutralCurrentReducedCrossSection, target: T1.2}
+```
+
+| Key | Rule |
+| --- | --- |
+| `id` | Take it from the plans repository's register of stack requests (`plans/StackRequests/requests.yaml`) if the capability has an entry there; otherwise choose it. Entries are ordered by `id`. |
+| `home` | One of the `homes` of `procyon.toml`: `EICrecon`, `EDM4eic`, `container`, `campaign`, `benchmarks`, `other`. It must agree with the register's entry, where there is one. |
+| `summary`, `interface` | Written for the maintainers of the upstream project, who have not read the plan. Name collections and types as the stack names them. State no result. |
+| `paths` | Every file of the stand-in, and nothing that would stay if the stack provided the capability. |
+| `validation` | What shows the stand-in is right: its tests, and the `reference/ci/` tables of the validation the plan asks for. |
+| `needed_by` | Targets of plans at the pinned commit. A gap no target needs is not built. |
+
+What is and is not a gap:
+
+- A gap is a capability other analyses would need from the same place: a reconstruction
+  algorithm or collection, a field of the data model, a tool or library missing from the
+  container, a benchmark, a sample or an output collection of a campaign. For a sample, the
+  stand-in is whatever the plan has the analysis do in its absence.
+- Code that is specific to one analysis, or that Procyon's own analyses share and no upstream
+  project would own (table writers, the plan as configuration, dataset manifests), is not a gap.
+- A capability that exists in a newer release than the plan pins is not a gap either. Say so on
+  the pull request: moving the pin is a plan amendment.
+
+`scripts/check_layout.py` checks every declaration, and reports where the register stands on
+each. `python3 scripts/stack_request.py` lists the declared gaps with their requests, and
+`python3 scripts/stack_request.py <id>` prints the draft of the request — specification,
+reference implementation and validation, linked at the current commit — for a human to read,
+correct and file. Agents never file it, and never edit the register.
+
+When the register records a request as `delivered` and a plan that needs it has been amended to
+pin and consume the delivered capability, the pull request that moves `plans.lock` to that plan
+deletes the stand-in, every use of it, and its declaration. Until the plan says so, the stand-in
+stays: the plan, not the register, decides what an analysis runs.

@@ -41,6 +41,15 @@ forbidden_suffixes = [
 ]
 max_file_bytes = 1000000
 
+[stack]
+# Where an analysis-level stand-in for a capability the shared EIC software lacks is declared
+# (in this repository), where the human-kept register of requests for the shared version lives
+# (in the plans repository), and the parts of the stack a capability may belong to. The last is
+# the `home` enumeration of the plans repository's schema/stack-requests.schema.json.
+gaps = "procyon/stack_gaps.yaml"
+requests = "StackRequests/requests.yaml"
+homes = ["EICrecon", "EDM4eic", "container", "campaign", "benchmarks", "other"]
+
 [storage]
 # Where datasets of kind `xrootd` are read from: a plan identifier EPIC/<path> names the
 # directory <xrootd_epic>/<path>.

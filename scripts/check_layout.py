@@ -10,6 +10,10 @@ Run from anywhere:
 that ref are checked too: the plans pin may only move forward, and nothing under an analysis's
 ``reference/full/`` may change.
 
+The declared stack gaps (``procyon/stack_gaps.yaml``) are checked as well: each names tracked
+files of this repository and targets of pinned plans, and agrees with the plans repository's
+register of stack requests where that has an entry under the same id.
+
 Exit status is 0 when the layout is valid and 1 otherwise.
 """
 
@@ -29,6 +33,10 @@ COMMIT = re.compile(r"[0-9a-f]{40}")
 REPOSITORY = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 NAME = re.compile(r"[A-Z][A-Za-z0-9]*")
 ANALYSIS_REQUIRED = ("README.md", "Snakefile")
+GAP_ID = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
+GAP_ID_LENGTH = 64
+GAP_REQUIRED = ("id", "home", "summary", "interface", "paths", "needed_by")
+GAP_OPTIONAL = ("validation",)
 
 
 def git(repo: pathlib.Path, *args: str) -> subprocess.CompletedProcess:
@@ -143,6 +151,166 @@ def check_analyses(root: pathlib.Path, plans: pathlib.Path, config: dict, files:
     return errors
 
 
+def plan_targets(plans: pathlib.Path, config: dict, analysis: str) -> dict[str, str] | None:
+    """The titles of a pinned plan's targets by id, or None when the plan is not there or unreadable."""
+    plan_path = find_plan(plans, config, analysis) if isinstance(analysis, str) and "/" in analysis else None
+    if plan_path is None:
+        return None
+    try:
+        plan = yaml.safe_load(plan_path.read_text(encoding="utf-8"))
+    except yaml.YAMLError:
+        return None
+    targets = plan.get("targets", []) if isinstance(plan, dict) else []
+    return {
+        target["id"]: str(target.get("title", ""))
+        for target in targets or []
+        if isinstance(target, dict) and isinstance(target.get("id"), str)
+    }
+
+
+def load_requests(plans: pathlib.Path, config: dict) -> dict[str, dict]:
+    """The plans repository's register of stack requests at the pinned commit, by id.
+
+    The register is validated where it lives. A pin that predates it, or an entry this script
+    cannot read, is no entry here."""
+    path = plans / config["stack"]["requests"]
+    try:
+        document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except (OSError, yaml.YAMLError):
+        return {}
+    entries = document.get("requests") if isinstance(document, dict) else None
+    return {
+        entry["id"]: entry
+        for entry in entries or []
+        if isinstance(entry, dict) and isinstance(entry.get("id"), str)
+    }
+
+
+def _is_text(value: object) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+def load_gaps(root: pathlib.Path, config: dict) -> tuple[list[dict], list[str]]:
+    """The declared stack gaps and the errors of their form. No file is no gap."""
+    name = config["stack"]["gaps"]
+    path = root / name
+    if not path.is_file():
+        return [], []
+    try:
+        document = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except yaml.YAMLError as error:
+        return [], [f"{name}: does not parse: {error}"]
+    if not isinstance(document, dict) or set(document) != {"schema_version", "gaps"}:
+        return [], [f"{name}: must have exactly the keys 'schema_version' and 'gaps'"]
+    if document["schema_version"] != 1 or not isinstance(document["gaps"], list):
+        return [], [f"{name}: 'schema_version' must be 1 and 'gaps' a list"]
+    gaps, errors = [], []
+    for index, gap in enumerate(document["gaps"]):
+        where = f"{name}: gap {index + 1}"
+        if not isinstance(gap, dict):
+            errors.append(f"{where}: must be a mapping")
+            continue
+        identifier = gap.get("id")
+        if not isinstance(identifier, str) or not GAP_ID.fullmatch(identifier) or len(identifier) > GAP_ID_LENGTH:
+            errors.append(
+                f"{where}: 'id' must be lowercase words joined by hyphens, at most {GAP_ID_LENGTH} characters"
+            )
+            continue
+        where = f"{name}: {identifier}"
+        missing = [key for key in GAP_REQUIRED if key not in gap]
+        unknown = sorted(set(gap) - set(GAP_REQUIRED) - set(GAP_OPTIONAL))
+        if missing or unknown:
+            if missing:
+                errors.append(f"{where}: missing {', '.join(missing)}")
+            if unknown:
+                errors.append(f"{where}: unknown key(s) {', '.join(map(str, unknown))}")
+            continue
+        well_formed = True
+        if gap["home"] not in config["stack"]["homes"]:
+            errors.append(f"{where}: 'home' must be one of {', '.join(config['stack']['homes'])}")
+            well_formed = False
+        for key in ("summary", "interface"):
+            if not _is_text(gap[key]):
+                errors.append(f"{where}: '{key}' must be text")
+                well_formed = False
+        for key, may_be_empty in (("paths", False), ("validation", True)):
+            value = gap.get(key, [])
+            if not isinstance(value, list) or not all(_is_text(item) for item in value) or not (value or may_be_empty):
+                errors.append(f"{where}: '{key}' must be a list of paths" + ("" if may_be_empty else ", not empty"))
+                well_formed = False
+        needed = gap["needed_by"]
+        if (
+            not isinstance(needed, list)
+            or not needed
+            or not all(
+                isinstance(item, dict) and set(item) == {"analysis", "target"} and all(map(_is_text, item.values()))
+                for item in needed
+            )
+        ):
+            errors.append(f"{where}: 'needed_by' must list at least one {{analysis, target}} pair")
+            well_formed = False
+        if well_formed:
+            gaps.append(gap)
+    identifiers = [gap["id"] for gap in gaps]
+    for identifier in sorted({i for i in identifiers if identifiers.count(i) > 1}):
+        errors.append(f"{name}: {identifier} is declared more than once")
+    if identifiers != sorted(identifiers):
+        errors.append(f"{name}: gaps are not ordered by id")
+    return gaps, errors
+
+
+def check_stack_gaps(root: pathlib.Path, plans: pathlib.Path, config: dict, files: list[str]) -> list[str]:
+    """Every declared stack gap names tracked code, targets of pinned plans, and the register's home."""
+    name = config["stack"]["gaps"]
+    gaps, errors = load_gaps(root, config)
+    tracked = set(files)
+    owned = tuple(config["paths"]["ai_owned"])
+    requests = load_requests(plans, config)
+    for gap in gaps:
+        where = f"{name}: {gap['id']}"
+        for path in gap["paths"]:
+            if path not in tracked:
+                errors.append(f"{where}: {path} is not a tracked file")
+            elif not path.startswith(owned) or path == name:
+                errors.append(f"{where}: {path} is not code under {' or '.join(owned)}")
+        for path in gap.get("validation", []):
+            if path not in tracked:
+                errors.append(f"{where}: {path} is not a tracked file")
+        for item in gap["needed_by"]:
+            targets = plan_targets(plans, config, item["analysis"])
+            if targets is None:
+                errors.append(
+                    f"{where}: no plan {item['analysis']} at the pinned commit of the plans repository"
+                )
+            elif item["target"] not in targets:
+                errors.append(f"{where}: the plan {item['analysis']} has no target {item['target']}")
+        request = requests.get(gap["id"])
+        if request is not None and request.get("home") != gap["home"]:
+            errors.append(
+                f"{where}: 'home' is {gap['home']}, but the register of stack requests "
+                f"records {request.get('home')} for this id"
+            )
+    return errors
+
+
+def stack_notes(root: pathlib.Path, plans: pathlib.Path, config: dict) -> list[str]:
+    """What the register says about each declared gap. Information for the reader, never an error."""
+    notes = []
+    requests = load_requests(plans, config)
+    for gap in load_gaps(root, config)[0]:
+        request = requests.get(gap["id"])
+        if request is None:
+            notes.append(f"stack gap {gap['id']}: no request in the register at the pinned commit")
+        elif request.get("status") == "delivered":
+            notes.append(
+                f"stack gap {gap['id']}: delivered in {request.get('delivered_in')}; the stand-in goes "
+                "when a plan that needs it pins that release"
+            )
+        else:
+            notes.append(f"stack gap {gap['id']}: request {request.get('status')}")
+    return notes
+
+
 def check_pin(root: pathlib.Path, plans: pathlib.Path, config: dict, base: str | None) -> list[str]:
     """The plans checkout is the pinned commit, on the plans branch, not behind the base's pin."""
     lock_name = config["plans"]["lock"]
@@ -198,6 +366,7 @@ def run(root: pathlib.Path, plans: pathlib.Path, base: str | None) -> list[str]:
     errors = check_files(root, config, files)
     errors += check_pin(root, plans, config, base)
     errors += check_analyses(root, plans, config, files)
+    errors += check_stack_gaps(root, plans, config, files)
     if base is not None:
         errors += check_diff(root, base)
     return errors
@@ -209,7 +378,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--base", help="git ref the pull request is based on")
     parser.add_argument("--root", type=pathlib.Path, default=ROOT, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
-    errors = run(args.root.resolve(), args.plans.resolve(), args.base)
+    root, plans = args.root.resolve(), args.plans.resolve()
+    errors = run(root, plans, args.base)
+    for note in stack_notes(root, plans, load_config(root)):
+        print(f"note: {note}")
     for error in errors:
         print(f"error: {error}", file=sys.stderr)
     if errors:

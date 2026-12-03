@@ -69,6 +69,13 @@ for work on the shared library or the tests that serves no single plan.
   build it at analysis level when a target asks for that; never open a pull request, an issue or
   a production request in an upstream project (EICrecon, the container, the simulation
   campaigns) yourself.
+- **Declare what you stand in for.** Code that does what the shared EIC software ought to do for
+  every analysis — a reconstruction algorithm, a data-model quantity, a tool missing from the
+  container — is a stack gap. Shape it the way the upstream project would, declare it in
+  `procyon/stack_gaps.yaml` as `analyses/README.md` describes, and put the marker of
+  `COORDINATION.md` in the PR body. That gives a human what they need to ask the upstream
+  project for the shared version; the asking is theirs. A declaration authorizes nothing: the
+  stand-in must still be what a target, or a prerequisite of one, requires.
 - **Blinding binds you.** Where a plan has a `blinding` section, write no code path that reads
   the hidden quantity while `blinding.unblinded` is `false` at the pinned commit, and never
   change that flag.

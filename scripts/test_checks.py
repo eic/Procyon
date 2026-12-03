@@ -16,6 +16,7 @@ import check_layout
 import compare_tables
 import fetch_plans
 import list_analyses
+import stack_request
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 ANALYSIS = "Inclusive/Example"
@@ -363,3 +364,202 @@ def test_matrix_lists_each_analysis_with_its_pinned_image(box: Sandbox, capsys: 
     assert list_analyses.main(["--root", str(box.code), "--plans", str(box.plans)]) == 0
     line = capsys.readouterr().out.splitlines()[-1]
     assert line.startswith("matrix=[{") and "\n" not in line and "1.0-stable" not in line
+
+
+# --- stack gaps -----------------------------------------------------------------------------
+
+GAPS = "procyon/stack_gaps.yaml"
+REQUESTS = "StackRequests/requests.yaml"
+STAND_IN = "procyon/electron_finder.py"
+GAP_TABLE = f"analyses/{ANALYSIS}/reference/ci/finder_efficiency.yaml"
+
+
+def gap(**changes) -> dict:
+    entry = {
+        "id": "electron-finder",
+        "home": "EICrecon",
+        "summary": "A scattered-electron finder that does not read the generated particles.",
+        "interface": "Consumes ReconstructedParticles; produces one candidate per event.",
+        "paths": [STAND_IN],
+        "validation": [GAP_TABLE],
+        "needed_by": [{"analysis": ANALYSIS, "target": "T1.1"}],
+    }
+    entry.update(changes)
+    return {key: value for key, value in entry.items() if value is not None}
+
+
+class GapBox(Sandbox):
+    """A sandbox whose plan has a target, whose code has a stand-in, and whose register can be written."""
+
+    def __init__(self, tmp: pathlib.Path) -> None:
+        super().__init__(tmp)
+        plan = {"id": ANALYSIS, "status": "active", "targets": [{"id": "T1.1", "title": "Find the electron"}]}
+        write(self.upstream / "ProcyonAnalyses" / ANALYSIS / "analysis.yaml", yaml.safe_dump(plan))
+        self.pin(commit(self.upstream, "a plan with a target"))
+        self.add_analysis("reference/ci/finder_efficiency.yaml")
+        write(self.code / STAND_IN)
+
+    def declare(self, *gaps: dict) -> None:
+        write(self.code / GAPS, yaml.safe_dump({"schema_version": 1, "gaps": list(gaps)}))
+
+    def register(self, *requests: dict) -> None:
+        write(self.upstream / REQUESTS, yaml.safe_dump({"schema_version": 1, "requests": list(requests)}))
+        self.pin(commit(self.upstream, "register"))
+
+
+@pytest.fixture
+def gaps(tmp_path: pathlib.Path) -> GapBox:
+    return GapBox(tmp_path)
+
+
+def test_this_repository_declares_wellformed_gaps():
+    config = check_layout.load_config(ROOT)
+    assert check_layout.load_gaps(ROOT, config)[1] == []
+    assert set(config["stack"]) == {"gaps", "requests", "homes"}
+
+
+def test_no_declaration_and_a_wellformed_one_pass(gaps: GapBox):
+    assert gaps.errors() == []
+    gaps.declare()
+    assert gaps.errors() == []
+    gaps.declare(gap(), gap(id="event-shape", validation=None))
+    assert gaps.errors() == []
+
+
+@pytest.mark.parametrize("text, fragment", [
+    ("gaps: [", "does not parse"),
+    ("gaps: []\n", "exactly the keys"),
+    ("schema_version: 2\ngaps: []\n", "'schema_version' must be 1"),
+    ("schema_version: 1\ngaps: {}\n", "'gaps' a list"),
+    ("schema_version: 1\ngaps: [text]\n", "gap 1: must be a mapping"),
+])
+def test_a_malformed_declaration_file_is_rejected(gaps: GapBox, text: str, fragment: str):
+    write(gaps.code / GAPS, text)
+    assert has(gaps.errors(), fragment)
+
+
+@pytest.mark.parametrize("changes, fragment", [
+    ({"id": "Electron_Finder"}, "gap 1: 'id' must be lowercase words joined by hyphens"),
+    ({"id": "a" * 65}, "at most 64 characters"),
+    ({"summary": None}, "electron-finder: missing summary"),
+    ({"owner": "someone"}, "electron-finder: unknown key(s) owner"),
+    ({"home": "Geant4"}, "electron-finder: 'home' must be one of EICrecon"),
+    ({"interface": "  "}, "electron-finder: 'interface' must be text"),
+    ({"paths": []}, "electron-finder: 'paths' must be a list of paths, not empty"),
+    ({"paths": STAND_IN}, "electron-finder: 'paths' must be a list of paths, not empty"),
+    ({"validation": [1]}, "electron-finder: 'validation' must be a list of paths"),
+    ({"needed_by": []}, "electron-finder: 'needed_by' must list at least one"),
+    ({"needed_by": [{"analysis": ANALYSIS}]}, "electron-finder: 'needed_by' must list at least one"),
+    ({"paths": ["procyon/absent.py"]}, "electron-finder: procyon/absent.py is not a tracked file"),
+    ({"paths": ["procyon.toml"]}, "electron-finder: procyon.toml is not code under analyses/ or procyon/"),
+    ({"paths": [GAPS]}, f"electron-finder: {GAPS} is not code under"),
+    ({"validation": ["results/table.yaml"]}, "electron-finder: results/table.yaml is not a tracked file"),
+    ({"needed_by": [{"analysis": "Inclusive/Absent", "target": "T1.1"}]}, "no plan Inclusive/Absent at the pinned"),
+    ({"needed_by": [{"analysis": ANALYSIS, "target": "T9.9"}]}, f"the plan {ANALYSIS} has no target T9.9"),
+])
+def test_a_malformed_gap_is_rejected(gaps: GapBox, changes: dict, fragment: str):
+    gaps.declare(gap(**changes))
+    assert has(gaps.errors(), fragment)
+
+
+def test_gap_ids_are_unique_and_ordered(gaps: GapBox):
+    gaps.declare(gap(), gap())
+    assert has(gaps.errors(), "electron-finder is declared more than once")
+    gaps.declare(gap(id="b-second"), gap(id="a-first"))
+    assert has(gaps.errors(), "gaps are not ordered by id")
+
+
+def test_a_gap_agrees_with_the_register_on_where_it_belongs(gaps: GapBox):
+    gaps.declare(gap())
+    gaps.register({"id": "electron-finder", "title": "Electron finder", "home": "EDM4eic", "status": "proposed",
+                   "plans": [ANALYSIS]})
+    assert has(gaps.errors(), "'home' is EICrecon, but the register of stack requests records EDM4eic")
+    gaps.register({"id": "electron-finder", "title": "Electron finder", "home": "EICrecon", "status": "proposed",
+                   "plans": [ANALYSIS]})
+    assert gaps.errors() == []
+
+
+def test_the_register_is_reported_and_never_fails_the_layout(gaps: GapBox):
+    config = check_layout.load_config(gaps.code)
+    gaps.declare(gap(), gap(id="event-shape", validation=None), gap(id="vertex-refit", validation=None))
+    assert gaps.errors() == []
+    assert check_layout.stack_notes(gaps.code, gaps.plans, config) == [
+        f"stack gap {name}: no request in the register at the pinned commit"
+        for name in ("electron-finder", "event-shape", "vertex-refit")
+    ]
+    gaps.register(
+        {"id": "electron-finder", "home": "EICrecon", "status": "delivered", "delivered_in": "EICrecon v1.40.0"},
+        {"id": "event-shape", "home": "EICrecon", "status": "requested", "upstream": "https://example.org/1"},
+    )
+    assert gaps.errors() == []
+    assert check_layout.stack_notes(gaps.code, gaps.plans, config) == [
+        "stack gap electron-finder: delivered in EICrecon v1.40.0; the stand-in goes when a plan that needs it "
+        "pins that release",
+        "stack gap event-shape: request requested",
+        "stack gap vertex-refit: no request in the register at the pinned commit",
+    ]
+    write(gaps.upstream / REQUESTS, "requests: [")
+    gaps.pin(commit(gaps.upstream, "a register that does not parse"))
+    assert gaps.errors() == []
+
+
+def run_stack_request(box: GapBox, capsys: pytest.CaptureFixture, *args: str) -> int:
+    commit(box.code, "head")
+    box.fetch()
+    capsys.readouterr()  # what fetching the plans printed is not the script's output
+    return stack_request.main([*args, "--root", str(box.code), "--plans", str(box.plans)])
+
+
+def test_the_gaps_are_listed_with_their_requests(gaps: GapBox, capsys: pytest.CaptureFixture):
+    assert run_stack_request(gaps, capsys) == 0
+    assert capsys.readouterr().out == "no stack gap is declared\n"
+    gaps.declare(gap(), gap(id="event-shape", validation=None))
+    gaps.register({"id": "event-shape", "home": "EICrecon", "status": "requested", "upstream": "https://example.org/1"})
+    assert run_stack_request(gaps, capsys) == 0
+    assert capsys.readouterr().out == (
+        "electron-finder\tEICrecon\tnot in the register\n"
+        "event-shape\tEICrecon\trequested (https://example.org/1)\n"
+    )
+
+
+def test_the_draft_links_the_plan_the_code_and_the_validation_at_their_commits(
+    gaps: GapBox, capsys: pytest.CaptureFixture
+):
+    gaps.declare(gap())
+    assert run_stack_request(gaps, capsys, "electron-finder") == 0
+    out = capsys.readouterr().out
+    head, pin = git(gaps.code, "rev-parse", "HEAD"), git(gaps.plans, "rev-parse", "HEAD")
+    assert out.startswith("# electron-finder\n\n<!-- A draft assembled by scripts/stack_request.py")
+    assert "For a human to read, correct and file in their own name. An agent does not file it." in out
+    assert "## Requested capability\n\nA scattered-electron finder that does not read the generated particles." in out
+    assert "## Where it would belong\n\nEICrecon\n" in out
+    assert (
+        f"- [{ANALYSIS}](https://github.com/eic/ProcyonAnalyses/blob/{pin}/ProcyonAnalyses/{ANALYSIS}/README.md), "
+        "target T1.1: Find the electron\n"
+    ) in out
+    assert f"- [`{STAND_IN}`](https://github.com/eic/Procyon/blob/{head}/{STAND_IN})\n" in out
+    assert f"## Validation\n\n- [`{GAP_TABLE}`](https://github.com/eic/Procyon/blob/{head}/{GAP_TABLE})\n" in out
+    assert out.endswith(
+        "No entry for `electron-finder` in the register of `eic/ProcyonAnalyses` at the pinned commit.\n"
+    )
+
+
+def test_the_draft_takes_its_title_and_record_from_the_register(gaps: GapBox, capsys: pytest.CaptureFixture):
+    gaps.declare(gap(validation=None))
+    gaps.register({"id": "electron-finder", "title": "Truth-free scattered-electron finder", "home": "EICrecon",
+                   "status": "requested", "upstream": "https://example.org/1", "plans": [ANALYSIS]})
+    assert run_stack_request(gaps, capsys, "electron-finder") == 0
+    out = capsys.readouterr().out
+    assert out.startswith("# Truth-free scattered-electron finder\n")
+    assert "## Validation\n\nNone recorded in the declaration.\n" in out
+    assert out.endswith("status `requested`. Already filed: https://example.org/1\n")
+
+
+def test_no_draft_for_an_undeclared_or_malformed_gap(gaps: GapBox, capsys: pytest.CaptureFixture):
+    gaps.declare(gap())
+    assert run_stack_request(gaps, capsys, "absent") == 1
+    assert "no stack gap 'absent' is declared" in capsys.readouterr().err
+    gaps.declare(gap(paths=["procyon/absent.py"]))
+    assert run_stack_request(gaps, capsys, "electron-finder") == 1
+    captured = capsys.readouterr()
+    assert captured.out == "" and "procyon/absent.py is not a tracked file" in captured.err

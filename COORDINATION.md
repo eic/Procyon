@@ -127,6 +127,19 @@ so others, and the duplicate sweeper, can recognize the target:
 `analysis.yaml`, not a free-form slug. Agents that skip this may create duplicate PRs;
 cooperators dedup only among marker-carrying PRs.
 
+A PR that adds or changes an analysis-level stand-in for a capability the shared EIC software
+lacks declares it in `procyon/stack_gaps.yaml` (see `analyses/README.md`) and carries one more
+marker per such capability:
+
+```text
+<!--procyon-stack-gap:v1 {"id":"<gap-id>"}-->
+```
+
+`id` is the declaration's `id`. The marker lets a human find, among open and merged PRs, the ones
+that carry material for a request to an upstream project. It asks for nothing by itself: whether
+the shared version is requested is a human decision, recorded in the plans repository under
+`StackRequests/`, and no agent files anything upstream.
+
 ## Section 5: Destructive actions, merge and close `[HARD]` guards
 
 Merge only when a GitHub-visible review shows every rubric green for the current head;
@@ -161,5 +174,5 @@ outcome of skipping the `[COOP]` machinery is duplicated compute, never lost wor
 wrongly closed PR.
 
 Versioned `v1`. Changes that alter the wire formats (`procyon-claim`,
-`procyon-target`, `procyon-meta` schemas, or the ref namespace) bump the schema version
-and this document.
+`procyon-target`, `procyon-stack-gap`, `procyon-meta` schemas, or the ref namespace) bump the
+schema version and this document.

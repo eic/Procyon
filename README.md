@@ -58,7 +58,7 @@ in ProcyonReview.
 | Path | Owner | Contents |
 | --- | --- | --- |
 | `analyses/<Area>/<AnalysisName>/` | AIs | One analysis per plan; see [`analyses/README.md`](analyses/README.md). |
-| `procyon/` | AIs | The shared library. |
+| `procyon/` | AIs | The shared library, and `stack_gaps.yaml`: the stand-ins for capabilities the shared EIC software lacks. |
 | `plans.lock` | Guarded | The commit of ProcyonAnalyses that the analyses implement. |
 | `workflow/common.smk` | Humans | The preamble every analysis workflow includes: the plan as configuration, the results layout. |
 | `scripts/` | Humans | The run entry point, the mechanical checks, and their tests. |
@@ -72,6 +72,7 @@ clobbering one another are [`COORDINATION.md`](COORDINATION.md).
 | Check | What it establishes |
 | --- | --- |
 | `scripts/check_layout.py` | Every analysis directory implements a plan that is `active` at the pinned commit. The pin lies on the plans repository's `main` and never moves backward. No generated or binary file is committed. A pull request changes nothing under `reference/full/`. |
+| `scripts/check_layout.py`, `scripts/stack_request.py` | Every declared stack gap names tracked code of this repository and targets of pinned plans, and agrees with the plans repository's register of stack requests. `stack_request.py` drafts the request to the upstream project for a human to file; it files nothing. |
 | `scripts/compare_tables.py` | Regenerated tables equal the committed `reference/ci/` tables: identical structure, strings and integers, floating-point numbers within the tolerance of `procyon.toml`. |
 | `procyon/datasets.py` | Every input file a workflow reads has, on the storage, the size its dataset manifest records, and the checksum where the storage reports one. `check` compares a whole manifest with the storage, recomputing checksums on request. |
 | `scripts/run_analysis.py` | One command runs an analysis in the container its plan pins, with Apptainer, Docker or Podman, and applies the two checks above and below to what it wrote. |
@@ -115,6 +116,9 @@ datasets exists.
   which has not reviewed a pull request; the worker,
   [ProcyonWorker](https://github.com/eic/ProcyonWorker), a fork of EpsilonEridaniWorker, which
   has not run a round.
+- **Written, never used** — the stack-gap declarations (`procyon/stack_gaps.yaml`, checked by
+  `scripts/check_layout.py`) and the request drafts of `scripts/stack_request.py`: no gap is
+  declared, and the register of stack requests in ProcyonAnalyses is empty.
 - **Specified, not built** — the trusted pipeline that runs `full` after a merge, writes
   `reference/full/` and evaluates the acceptance criteria; automatic admission to the claims
   repository, [procyon-claims](https://github.com/eic/procyon-claims), where push access is
