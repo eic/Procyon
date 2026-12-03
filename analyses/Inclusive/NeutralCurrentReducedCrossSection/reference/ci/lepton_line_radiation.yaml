@@ -1,0 +1,66 @@
+independent_variables:
+- header:
+    name: dataset
+    units: ''
+  values:
+  - value: evgen_q2_1
+  - value: evgen_q2_10
+  - value: evgen_q2_100
+  - value: evgen_q2_1000
+dependent_variables:
+- header:
+    name: events
+    units: ''
+  values:
+  - value: 999176
+  - value: 999993
+  - value: 1000000
+  - value: 1000000
+- header:
+    name: events_photon_before_hard_scattering
+    units: ''
+  values:
+  - value: 4886
+  - value: 6582
+  - value: 9537
+  - value: 10492
+- header:
+    name: fraction_photon_before_hard_scattering
+    units: ''
+  values:
+  - value: 0.004890029384212591
+  - value: 0.006582046074322521
+  - value: 0.009537
+  - value: 0.010492
+- header:
+    name: events_photon_after_hard_scattering
+    units: ''
+  values:
+  - value: 0
+  - value: 0
+  - value: 0
+  - value: 0
+- header:
+    name: fraction_photon_after_hard_scattering
+    units: ''
+  values:
+  - value: 0.0
+  - value: 0.0
+  - value: 0.0
+  - value: 0.0
+- header:
+    name: events_x_above_one
+    units: ''
+  values:
+  - value: 2570
+  - value: 0
+  - value: 0
+  - value: 0
+- header:
+    name: fraction_x_above_one
+    units: ''
+  values:
+  - value: 0.00257211942640736
+  - value: 0.0
+  - value: 0.0
+  - value: 0.0

@@ -1,4 +1,4 @@
-"""Tests of the lepton-line walk on hand-built event records."""
+"""Tests of the lepton-line walk and of the radiation from it, on hand-built event records."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ ak = pytest.importorskip("awkward")
 np = pytest.importorskip("numpy")
 pytest.importorskip("uproot")
 
-from procyon.hepmc3 import RecordError, lepton_line  # noqa: E402
+from procyon.hepmc3 import RecordError, lepton_line, lepton_line_radiation  # noqa: E402
 
 
 def record(*events: tuple[list[tuple[int, int]], list[tuple[int, int]]]) -> dict:
@@ -103,3 +103,44 @@ def test_a_record_without_a_unique_lepton_line_is_an_error(event, message):
 def test_the_error_names_the_event():
     with pytest.raises(RecordError, match="event 1 of the chunk"):
         lepton_line(record(PLAIN, broken(links=PLAIN[1][:4]), PLAIN), 11, 2212)
+
+
+# PLAIN with a photon radiated from the outgoing electron only: e (23) -> e (1) + gamma (1).
+AFTER_ONLY = (
+    [(2212, 4), (11, 4), (11, 21), (1, 21), (1, 23), (11, 23), (11, 1), (22, 1)],
+    [(1, -1), (-1, 4), (2, -2), (-2, 3), (3, -3), (4, -3), (-3, 5), (-3, 6), (6, -4), (-4, 7), (-4, 8)],
+)
+# PLAIN with a photon radiated from the outgoing quark: q (23) -> q (1) + gamma (1). Not from the lepton line.
+QUARK_PHOTON = (
+    [(2212, 4), (11, 4), (11, 21), (1, 21), (1, 23), (11, 1), (1, 1), (22, 1)],
+    [*PLAIN[1], (5, -4), (-4, 7), (-4, 8)],
+)
+
+
+def test_radiation_before_and_after_the_hard_scattering():
+    radiation = lepton_line_radiation(record(PLAIN, RADIATIVE, AFTER_ONLY, QUARK_PHOTON), 11, 2212)
+    assert radiation.photon_before.tolist() == [False, True, False, False]
+    assert radiation.photon_after.tolist() == [False, True, True, False]
+
+
+def test_radiation_needs_no_momenta():
+    events = {key: value for key, value in record(RADIATIVE).items() if key not in ("px", "py", "pz", "energy")}
+    radiation = lepton_line_radiation(events, 11, 2212)
+    assert radiation.photon_before.tolist() == [True] and radiation.photon_after.tolist() == [True]
+
+
+@pytest.mark.parametrize(
+    ("event", "message"),
+    [
+        # The electron and the quark enter different vertices: no vertex with two incoming particles.
+        (broken(links=[(1, -1), (-1, 4), (2, -2), (-2, 3), (3, -3), (4, -5), (-3, 5), (-3, 6)]), "0 vertices"),
+        # A second particle also enters the vertex where the beam electron ends.
+        (([*PLAIN[0], (1, 21)], [*PLAIN[1], (7, -2)]), "2 vertices"),
+        # A photon leaves the hard-scattering vertex.
+        (([*PLAIN[0], (22, 1)], [*PLAIN[1], (-3, 7)]), "a photon leaves the hard-scattering vertex"),
+        (broken(links=PLAIN[1][:4]), "ends in a particle that is not final"),
+    ],
+)
+def test_a_record_without_one_hard_scattering_on_the_lepton_line_is_an_error(event, message):
+    with pytest.raises(RecordError, match=f"event 1 of the chunk.*{message}"):
+        lepton_line_radiation(record(PLAIN, event), 11, 2212)

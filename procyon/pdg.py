@@ -8,5 +8,6 @@ from __future__ import annotations
 
 PDG_ID = {
     "electron": 11,
+    "photon": 22,
     "proton": 2212,
 }

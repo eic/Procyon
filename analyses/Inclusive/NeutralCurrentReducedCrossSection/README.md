@@ -10,9 +10,14 @@ implemented and how to run it.
 | Target | State | Rules | Outputs below `RESULTS` |
 | --- | --- | --- | --- |
 | T0.1 Truth-level kinematics from the event record | implemented | `truth_kinematics`, `truth_event_counts` | `truth_event_counts.yaml`, `acceptance/T0.1.yaml` |
+| T0.2 Radiation from the lepton line | implemented | `lepton_line_photons`, `lepton_line_radiation` | `lepton_line_radiation.yaml` |
 
 No other target is implemented. A target is discharged when its acceptance criteria pass on the
-complete datasets under `reference/full/`, which no run has produced yet.
+complete datasets under `reference/full/`, which no run has produced yet. T0.2 has no acceptance
+criterion: its table documents the level at which the result is defined.
+
+Every number here is from simulation: the Pythia 8 neutral-current samples as generated, with
+the QED radiation of the generator and no correction for it.
 
 ## Running
 
@@ -48,6 +53,37 @@ enters the table, and a value that is not finite would appear in it.
 
 Besides the columns the plan asks for, the table carries `q2_min`, the threshold the fraction
 refers to, and `events_below_q2_min`, the numerator of the fraction.
+
+## How T0.2 is computed
+
+1. `lepton_line_photons` (one job per file) verifies and reads the file as `truth_kinematics`
+   does, follows the same lepton line, and records for every event whether a photon is emitted
+   from it before and after the hard scattering
+   ([`procyon.hepmc3.lepton_line_radiation`](../../../procyon/hepmc3.py)). It writes two boolean
+   arrays, one element per event; this intermediate file is not a deliverable.
+2. `lepton_line_radiation` combines them with the per-file x of `truth_kinematics` and writes the
+   deliverable `lepton_line_radiation`.
+
+The vertices of the lepton line are the end vertices of its electrons, from the beam electron to
+the scattered electron. The hard scattering is the vertex of the line at which a particle from
+the hadron side enters as well: the one vertex of the line with more than one incoming particle.
+In the Pythia 8 records of these samples (C. Bierlich et al., *A comprehensive guide to the
+physics and usage of PYTHIA 8.3*, SciPost Phys. Codebases 8 (2022), arXiv:2203.11601; the files
+do not record the generator version) that is the vertex where the electron and the parton of the
+hard process meet. The definition uses only the parent–daughter links of the HepMC3 record
+(A. Buckley et al., Comput. Phys. Commun. 260 (2021) 107310, arXiv:1912.08005), not the
+generator's own status codes for its shower history. A photon is emitted from the lepton line where a photon is among the
+particles leaving one of its vertices; the emission is before the hard scattering if that vertex
+precedes the hard scattering along the line, and after it if it follows. Photons radiated by
+anything else, and the descendants of a radiated photon, are not counted. An event whose line
+does not have exactly one such vertex, or in which a photon leaves the hard-scattering vertex
+itself, stops the workflow with an error that names it.
+
+Events are counted unweighted, and nothing is selected: every event of every file read enters
+the table. An event that radiates both before and after the hard scattering counts in both
+columns. Besides the fractions, the table carries their numerators: the number of events with a
+photon before, with a photon after, and with x above one (strictly greater). An x that is not
+finite stops the workflow, since it can be counted on neither side.
 
 ## Datasets
 

@@ -45,12 +45,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     beam = yaml.safe_load(args.plan.read_text(encoding="utf-8"))["parameters"]["beam"]
-    manifest = datasets.load_manifest(args.manifest)
-    entry = next(item for item in manifest.files if item.name == args.name)
-    url = datasets.directory_url(datasets.storage_prefix(), manifest.identifier)
-    location = f"{url}/{entry.name}"
-    verified = datasets.verify_remote(location, entry)
-    print(f"{entry.name}: {verified} verified against the manifest; reading from {url}", file=sys.stderr)
+    location = datasets.verified_url(datasets.load_manifest(args.manifest), args.name)
     arrays = kinematics_of_file(location, PDG_ID[beam["lepton"]], PDG_ID[beam["hadron"]])
     args.output.parent.mkdir(parents=True, exist_ok=True)
     np.savez(args.output, **arrays)

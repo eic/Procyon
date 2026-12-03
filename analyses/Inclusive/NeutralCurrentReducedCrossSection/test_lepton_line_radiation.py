@@ -1,0 +1,62 @@
+"""Tests of the lepton_line_radiation table on made-up photon flags and kinematics."""
+
+from __future__ import annotations
+
+import pathlib
+import sys
+
+import pytest
+import yaml
+
+np = pytest.importorskip("numpy")
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[3]))
+import lepton_line_radiation  # noqa: E402
+
+
+def save(directory: pathlib.Path, name: str, before: list[bool], after: list[bool], x: list[float]) -> tuple[str, str]:
+    photons, kinematics = directory / f"{name}.photons.npz", directory / f"{name}.kinematics.npz"
+    np.savez(photons, photon_before=np.array(before), photon_after=np.array(after))
+    np.savez(kinematics, Q2=np.ones(len(x)), x=np.array(x), y=np.full(len(x), 0.5))
+    return str(photons), str(kinematics)
+
+
+def test_rows_combine_the_files_of_a_sample(tmp_path):
+    low = [
+        save(tmp_path, "low1", [True, False, False], [True, False, True], [1.2, 0.1, 0.5]),
+        save(tmp_path, "low2", [False], [False], [1.0]),
+    ]
+    high = [save(tmp_path, "high", [False, False], [False, False], [0.3, 0.4])]
+    table = tmp_path / "out" / "lepton_line_radiation.yaml"
+    arguments = []
+    for key, files in (("low", low), ("high", high)):
+        arguments += ["--dataset", key, "--photons", *(p for p, _ in files), "--kinematics", *(k for _, k in files)]
+    assert lepton_line_radiation.main([*arguments, "--table", str(table)]) == 0
+
+    document = yaml.safe_load(table.read_text(encoding="utf-8"))
+    assert [v["value"] for v in document["independent_variables"][0]["values"]] == ["low", "high"]
+    columns = {c["header"]["name"]: ([v["value"] for v in c["values"]], c["header"]["units"])
+               for c in document["dependent_variables"]}
+    assert columns == {
+        "events": ([4, 2], ""),
+        "events_photon_before_hard_scattering": ([1, 0], ""),
+        "fraction_photon_before_hard_scattering": ([0.25, 0.0], ""),
+        "events_photon_after_hard_scattering": ([2, 0], ""),
+        "fraction_photon_after_hard_scattering": ([0.5, 0.0], ""),
+        "events_x_above_one": ([1, 0], ""),
+        "fraction_x_above_one": ([0.25, 0.0], ""),
+    }
+
+
+def test_files_that_do_not_hold_the_same_events_are_an_error(tmp_path):
+    photons, _ = save(tmp_path, "a", [True, False], [False, False], [0.1, 0.2])
+    _, kinematics = save(tmp_path, "b", [True], [False], [0.1])
+    with pytest.raises(ValueError, match="same number of events"):
+        lepton_line_radiation.summarise([pathlib.Path(photons)], [pathlib.Path(kinematics)])
+
+
+def test_an_x_that_is_not_finite_is_an_error(tmp_path):
+    photons, kinematics = save(tmp_path, "a", [False, False], [False, False], [0.1, float("nan")])
+    with pytest.raises(ValueError, match="not finite"):
+        lepton_line_radiation.summarise([pathlib.Path(photons)], [pathlib.Path(kinematics)])

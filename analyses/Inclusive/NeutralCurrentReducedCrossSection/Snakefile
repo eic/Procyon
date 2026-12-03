@@ -9,17 +9,14 @@ from procyon import datasets
 # The generator-level datasets of the plan, their manifests, and the files of this sample.
 GENERATOR = [dataset["key"] for dataset in PLAN["datasets"] if dataset["tier"] == "generator"]
 MANIFEST = {key: f"{HERE}/datasets/{key}.yaml" for key in GENERATOR}
-KINEMATICS = {
-    key: [
-        f"{RESULTS}/truth_kinematics/{key}/{entry.name}.npz"
-        for entry in datasets.load_manifest(MANIFEST[key]).sample(SAMPLE)
-    ]
-    for key in GENERATOR
-}
+NAMES = {key: [entry.name for entry in datasets.load_manifest(MANIFEST[key]).sample(SAMPLE)] for key in GENERATOR}
+KINEMATICS = {key: [f"{RESULTS}/truth_kinematics/{key}/{name}.npz" for name in NAMES[key]] for key in GENERATOR}
+PHOTONS = {key: [f"{RESULTS}/lepton_line_photons/{key}/{name}.npz" for name in NAMES[key]] for key in GENERATOR}
 
 DELIVERABLES = [
     f"{RESULTS}/truth_event_counts.yaml",
     f"{RESULTS}/acceptance/T0.1.yaml",
+    f"{RESULTS}/lepton_line_radiation.yaml",
 ]
 
 
@@ -64,3 +61,36 @@ rule truth_event_counts:
     shell:
         "python3 {input.script:q} --plan {input.plan:q} {params.datasets}"
         " --table {output.table:q} --acceptance {output.acceptance:q}"
+
+
+# T0.2, per file: whether a photon is emitted from the lepton line of each event, before and
+# after the hard scattering. The file is verified against its manifest entry and read where it is.
+rule lepton_line_photons:
+    input:
+        plan=PLAN_FILE,
+        manifest=lambda wildcards: MANIFEST[wildcards.dataset],
+        script=f"{HERE}/lepton_line_photons.py",
+    output:
+        f"{RESULTS}/lepton_line_photons/{{dataset}}/{{name}}.npz",
+    shell:
+        "python3 {input.script:q} --plan {input.plan:q} --manifest {input.manifest:q}"
+        " --name {wildcards.name:q} --output {output:q}"
+
+
+# T0.2: the deliverable lepton_line_radiation, from the photon flags and the truth-level x of T0.1.
+rule lepton_line_radiation:
+    input:
+        script=f"{HERE}/lepton_line_radiation.py",
+        photons=[path for key in GENERATOR for path in PHOTONS[key]],
+        kinematics=[path for key in GENERATOR for path in KINEMATICS[key]],
+    output:
+        table=f"{RESULTS}/lepton_line_radiation.yaml",
+    params:
+        datasets=" ".join(
+            f"--dataset {shlex.quote(key)}"
+            f" --photons {' '.join(shlex.quote(path) for path in PHOTONS[key])}"
+            f" --kinematics {' '.join(shlex.quote(path) for path in KINEMATICS[key])}"
+            for key in GENERATOR
+        ),
+    shell:
+        "python3 {input.script:q} {params.datasets} --table {output.table:q}"
