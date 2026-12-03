@@ -29,13 +29,14 @@ The shared library `procyon` is importable from the Snakefile, from scripts and 
 here contains analysis logic.
 """
 
-import os
 import pathlib
+import shlex
 import sys
 import tomllib
 
 import yaml
 from snakemake.exceptions import WorkflowError
+from snakemake.shell import shell
 
 REPOSITORY = pathlib.Path(workflow.current_basedir).parent
 PROJECT = tomllib.loads((REPOSITORY / "procyon.toml").read_text(encoding="utf-8"))
@@ -71,8 +72,11 @@ container: "docker://{image}@{digest}".format(**PLAN["environment"]["container"]
 RESULTS = f"results/{ANALYSIS}/{SAMPLE}"
 HERE = f"analyses/{ANALYSIS}"
 
+# The shared library, for the Snakefile itself and for every rule's command. The command's
+# prefix is evaluated where the command runs, so it also holds when Snakemake starts the job in
+# a container that does not inherit this process's environment.
 if str(REPOSITORY) not in sys.path:
     sys.path.insert(0, str(REPOSITORY))
-os.environ["PYTHONPATH"] = os.pathsep.join(
-    part for part in (str(REPOSITORY), os.environ.get("PYTHONPATH")) if part
-)
+# Snakemake formats the prefix like a rule's command: literal braces are doubled.
+_library = shlex.quote(str(REPOSITORY)).replace("{", "{{").replace("}", "}}")
+shell.prefix("export PYTHONPATH=" + _library + "${{PYTHONPATH:+:$PYTHONPATH}}; ")

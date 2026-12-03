@@ -29,8 +29,11 @@ the full sample). Snakemake runs on the host and starts each job in the plan's c
 Apptainer (``--software-deployment-method apptainer``); with the Slurm options it submits the jobs
 through its Slurm executor. This needs ``snakemake`` with ``pyyaml`` on the host (and
 ``snakemake-executor-plugin-slurm`` for Slurm), a repository checkout on a filesystem the compute
-nodes see, and ``--runtime apptainer``. The Slurm options are ignored for the CI sample, which
-is small enough to run where the caller is.
+nodes see, and ``--runtime apptainer``.
+
+Under Apptainer the container gets neither the caller's environment nor the caller's home
+directory, in either way of running, so that what a login node has loaded cannot reach a result.
+The Slurm options are ignored for the CI sample, which is small enough to run where the caller is.
 
 Defaults come from the environment, so that a worker's operator sets them once:
 ``PROCYON_CONTAINER_RUNTIME``, ``PROCYON_APPTAINER_CACHEDIR`` (exported as
@@ -60,6 +63,9 @@ import fetch_plans
 
 ROOT = check_layout.ROOT
 RUNTIMES = ("apptainer", "docker", "podman")
+# Apptainer passes the caller's environment and home directory into the container unless told not
+# to; a module loaded on a login node or a package under ~/.local would then change a result.
+APPTAINER_ISOLATION = ("--cleanenv", "--no-home")
 DOCKER_IDENTITY = ("-e", "HOME=/tmp", "-e", "USER=procyon", "-e", "LOGNAME=procyon")
 
 
@@ -102,6 +108,7 @@ def snakemake_command(
     slurm: dict[str, str] | None = None,
     jobs: int | None = None,
     apptainer_prefix: str | None = None,
+    binds: tuple[pathlib.Path, ...] = (),
 ) -> list[str]:
     """The Snakemake command line of one run; see the module documentation for the two ways."""
     slurm = slurm if sample == "full" and slurm else {}
@@ -111,7 +118,10 @@ def snakemake_command(
         "--config", f"sample={sample}", f"plans={plans.as_posix()}",
     ]  # fmt: skip
     if runs_from_host(sample, profile, slurm):
-        command += ["--software-deployment-method", "apptainer"]
+        # Snakemake makes the working directory the container's home; the rest of the caller's
+        # environment is kept out. The '=' keeps argparse from reading the value as options.
+        arguments = ["--cleanenv", *(argument for path in binds for argument in ("--bind", str(path)))]
+        command += ["--software-deployment-method", "apptainer", f"--apptainer-args={shlex.join(arguments)}"]
         if apptainer_prefix:
             command += ["--apptainer-prefix", apptainer_prefix]
     if profile:
@@ -138,7 +148,8 @@ def container_command(
         return inner
     if runtime == "apptainer":
         binding = [argument for path in paths for argument in ("--bind", str(path))]
-        return ["apptainer", "exec", *binding, "--pwd", str(root), f"docker://{image}", "bash", "-c", script]
+        return ["apptainer", "exec", *APPTAINER_ISOLATION, *binding, "--pwd", str(root), f"docker://{image}",
+                "bash", "-c", script]  # fmt: skip
     if runtime in ("docker", "podman"):
         binding = [argument for path in paths for argument in ("-v", f"{path}:{path}")]
         # Files the run writes belong to the caller, not to root. The caller has no entry in the
@@ -225,8 +236,9 @@ def main(argv: list[str] | None = None) -> int:
         plan = yaml.safe_load(plan_path.read_text(encoding="utf-8"))
         runtime = find_runtime(args.runtime)
         plans_argument = plans.relative_to(root) if plans.is_relative_to(root) else plans
+        outside = () if plans.is_relative_to(root) else (plans,)
         inner = snakemake_command(
-            args.analysis, args.sample, plans_argument, args.cores, args.profile, slurm, args.jobs, cache
+            args.analysis, args.sample, plans_argument, args.cores, args.profile, slurm, args.jobs, cache, outside
         )
         if runs_from_host(args.sample, args.profile, slurm):
             if runtime != "apptainer":

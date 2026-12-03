@@ -77,7 +77,8 @@ def test_slurm_and_profiles_run_snakemake_from_the_host():
     command = run_analysis.snakemake_command(
         ANALYSIS, "full", pathlib.Path("plans"), 4, slurm=slurm, jobs=20, apptainer_prefix="/scratch/images"
     )
-    assert command[command.index("--software-deployment-method") + 1] == "apptainer"
+    deployment = command.index("--software-deployment-method")
+    assert command[deployment + 1 : deployment + 3] == ["apptainer", "--apptainer-args=--cleanenv"]
     assert command[command.index("--apptainer-prefix") + 1] == "/scratch/images"
     assert command[command.index("--executor") + 1 :] == [
         "slurm", "--jobs", "20", "--default-resources", "slurm_account=def-someone", "slurm_partition=long", "full",
@@ -85,8 +86,12 @@ def test_slurm_and_profiles_run_snakemake_from_the_host():
     assert "--cores" not in command
     command = run_analysis.snakemake_command(ANALYSIS, "ci", pathlib.Path("plans"), 2, profile="/etc/profile")
     assert command[-7:] == [
-        "--software-deployment-method", "apptainer", "--profile", "/etc/profile", "--cores", "2", "ci",
+        "apptainer", "--apptainer-args=--cleanenv", "--profile", "/etc/profile", "--cores", "2", "ci",
     ]  # fmt: skip
+    outside = run_analysis.snakemake_command(
+        ANALYSIS, "ci", pathlib.Path("/data/plans"), 2, profile="p", binds=(pathlib.Path("/data/plans"),)
+    )
+    assert "--apptainer-args=--cleanenv --bind /data/plans" in outside
 
 
 def test_container_commands(tmp_path: pathlib.Path):
@@ -98,7 +103,8 @@ def test_container_commands(tmp_path: pathlib.Path):
     assert wrap("none") == inner
     script = "snakemake --config 'a=b c' ci"
     assert wrap("apptainer") == [
-        "apptainer", "exec", "--bind", str(tmp_path), "--bind", str(outside), "--pwd", str(tmp_path),
+        "apptainer", "exec", "--cleanenv", "--no-home",
+        "--bind", str(tmp_path), "--bind", str(outside), "--pwd", str(tmp_path),
         f"docker://{IMAGE}", "bash", "-c", script,
     ]  # fmt: skip
     docker = wrap("docker")
