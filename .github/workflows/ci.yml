@@ -2,7 +2,7 @@ name: ci
 
 on:
   push:
-    branches: [main, ccr-bda22fee-huikkf]
+    branches: [main]
   pull_request:
 
 permissions:
