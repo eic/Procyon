@@ -15,7 +15,7 @@ to physics analysis instead of formalized mathematics.
    README.md      what it means         analyses/<Area>/<AnalysisName>/    one review agent
    analysis.yaml  every pin, number       │                                per rubric
    status: active (a human decision)      │ CI `build`: lint, tests, layout, plans pin
-        │                                 │ CI regenerates reference/ci/ in the plan's container *
+        │                                 │ CI `reproduce`: reruns the ci target in the plan's container
         └── plans.lock ─────────────────▶ │ AI review: approve / request_changes / block *
             (forward-only pin)            │ merge when every rubric approves *
                                           ▼
@@ -73,6 +73,7 @@ clobbering one another are [`COORDINATION.md`](COORDINATION.md).
 | --- | --- |
 | `scripts/check_layout.py` | Every analysis directory implements a plan that is `active` at the pinned commit. The pin lies on the plans repository's `main` and never moves backward. No generated or binary file is committed. A pull request changes nothing under `reference/full/`. |
 | `scripts/compare_tables.py` | Regenerated tables equal the committed `reference/ci/` tables: identical structure, strings and integers, floating-point numbers within the tolerance of `procyon.toml`. |
+| `procyon/datasets.py` | Every input file a workflow copies has the size and checksum its dataset manifest records. |
 | `scripts/check_acceptance.py` | Each acceptance criterion of the plan, with relation and bound read from the plan, holds for the quantity the workflow emitted. A quantity that is missing, not finite, or not in the plan fails. |
 | `ruff`, `pytest` | Lint, and the tests of the checks, the workflow preamble, the library and the analyses. |
 
@@ -83,22 +84,26 @@ merged, and approved, in ProcyonAnalyses.
 
 ```bash
 python3 scripts/fetch_plans.py                       # ./plans at the commit plans.lock names
-python3 -m pytest -q                                 # needs pyyaml; the workflow tests need snakemake
+python3 -m pytest -q                                 # needs pyyaml; tests skip without snakemake, numpy, awkward, uproot
 python3 scripts/check_layout.py --plans plans --base origin/main
 ```
 
 ## Status
 
-Procyon is new. No analysis has been implemented, and no plan is `active` yet.
+Procyon is new. One plan is `active`,
+[`Inclusive/NeutralCurrentReducedCrossSection`](analyses/Inclusive/NeutralCurrentReducedCrossSection/README.md),
+and the first of its targets is implemented. No target is discharged: no run on the complete
+datasets exists.
 
-- **Written and tested locally** — the three checks above, `scripts/fetch_plans.py`, and
-  `workflow/common.smk` (against Snakemake 9). `.github/workflows/ci.yml` runs them in a job named
-  `build`, which passes on `main`.
-- **Specified, not built** — the CI job that runs each analysis's `ci` target inside the plan's
-  container and compares the result with `reference/ci/`; the trusted pipeline that runs `full`
-  after a merge, writes `reference/full/` and evaluates the acceptance criteria; a checker for
-  dataset manifests. Until the first exists, `reference/ci/` is not machine-verified, and
-  reviewers must not be told that it is.
+- **Running in CI** (`.github/workflows/ci.yml`) — the job `build`: lint, the tests, and the
+  layout and pin checks; the job `reproduce`: each analysis's `ci` target, run inside the
+  container its plan pins on the CI sample of its dataset manifests, with the tables it writes
+  compared with `reference/ci/` and the acceptance quantities checked for presence.
+- **Specified, not built** — the trusted pipeline that runs `full` after a merge, writes
+  `reference/full/` and evaluates the acceptance criteria; a check that a dataset manifest still
+  lists exactly the files of its dataset; passing the result of `reproduce` to the reviewers.
+  Until the last exists, reviewers are not told whether `reference/ci/` was regenerated, and must
+  treat it as the author's claim.
 - **Not adapted** — the review engine. The rubrics are written to the contract of the engine in
   [EpsilonEridaniReview](https://github.com/eic/EpsilonEridaniReview); what that engine needs
   before it can review a Procyon pull request is listed in
