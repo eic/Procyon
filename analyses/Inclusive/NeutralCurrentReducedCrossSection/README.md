@@ -16,22 +16,22 @@ complete datasets under `reference/full/`, which no run has produced yet.
 
 ## Running
 
-From the repository root, inside the container the plan pins, with the pinned plans checked out
-by `scripts/fetch_plans.py`:
+From the repository root:
 
 ```bash
-snakemake --snakefile analyses/Inclusive/NeutralCurrentReducedCrossSection/Snakefile --config sample=ci --cores 4 ci
-snakemake --snakefile analyses/Inclusive/NeutralCurrentReducedCrossSection/Snakefile --config sample=full --cores 4 full
+python3 scripts/run_analysis.py Inclusive/NeutralCurrentReducedCrossSection
+python3 scripts/run_analysis.py Inclusive/NeutralCurrentReducedCrossSection --sample full
 ```
 
-The CI sample is the smallest file of each generator-level dataset, read completely. Each
-`truth_kinematics` job copies one file, needs its size in free disk space while it runs, and
-removes the copy when it ends.
+The CI sample is the smallest file of each generator-level dataset, read completely. Input
+files are read where they are, over XRootD; nothing is copied.
 
 ## How T0.1 is computed
 
-1. `truth_kinematics` (one job per file) copies the file and verifies its size and checksum
-   against the manifest ([`procyon.datasets`](../../../procyon/datasets.py)). For every event it
+1. `truth_kinematics` (one job per file) verifies the file against the manifest
+   ([`procyon.datasets`](../../../procyon/datasets.py)) and reads it from the storage. The
+   storage of the generator-level samples reports no checksum, so each run verifies the size
+   only; `python3 -m procyon.datasets check --checksums` recomputes the checksums. For every event it
    finds the beam electron, the beam proton and the scattered electron
    ([`procyon.hepmc3.lepton_line`](../../../procyon/hepmc3.py)) and computes Q², x and y from
    them ([`procyon.kinematics.inclusive_invariants`](../../../procyon/kinematics.py)). It writes

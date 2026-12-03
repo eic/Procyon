@@ -34,7 +34,7 @@ rule full:
 
 
 # T0.1, per file: x, Q2 and y of every event of one generator-level file (plan convention 1).
-# The file is copied, verified against its manifest entry, read, and removed again.
+# The file is verified against its manifest entry and read where it is, over XRootD.
 rule truth_kinematics:
     input:
         plan=PLAN_FILE,

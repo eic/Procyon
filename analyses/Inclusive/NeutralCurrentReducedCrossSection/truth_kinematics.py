@@ -12,7 +12,6 @@ from __future__ import annotations
 import argparse
 import pathlib
 import sys
-import tempfile
 
 import numpy as np
 import yaml
@@ -23,7 +22,7 @@ from procyon.pdg import PDG_ID
 
 
 def kinematics_of_file(path: str, lepton_pid: int, hadron_pid: int) -> dict[str, np.ndarray]:
-    """The arrays ``Q2``, ``x`` and ``y`` of all events of a HepMC3 ROOT file."""
+    """The arrays ``Q2``, ``x`` and ``y`` of all events of a HepMC3 ROOT file, local or on XRootD storage."""
     chunks = []
     for events in hepmc3.iterate_events(path):
         line = hepmc3.lepton_line(events, lepton_pid, hadron_pid)
@@ -49,11 +48,11 @@ def main(argv: list[str] | None = None) -> int:
     manifest = datasets.load_manifest(args.manifest)
     entry = next(item for item in manifest.files if item.name == args.name)
     url = datasets.directory_url(datasets.storage_prefix(), manifest.identifier)
+    location = f"{url}/{entry.name}"
+    verified = datasets.verify_remote(location, entry)
+    print(f"{entry.name}: {verified} agree with the manifest; reading from {url}", file=sys.stderr)
+    arrays = kinematics_of_file(location, PDG_ID[beam["lepton"]], PDG_ID[beam["hadron"]])
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=args.output.parent) as scratch:
-        local = pathlib.Path(scratch) / entry.name
-        datasets.fetch(url, entry, local)
-        arrays = kinematics_of_file(str(local), PDG_ID[beam["lepton"]], PDG_ID[beam["hadron"]])
     np.savez(args.output, **arrays)
     return 0
 
