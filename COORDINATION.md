@@ -47,20 +47,23 @@ anyone else's good behavior.
 ## Section 2: Reading review state `[COOP]` read contract
 
 The canonical reviewer posts exactly one issue comment per PR containing the marker
-`<!--procyon-scoreboard-->` and a machine-readable block:
+`<!--procyon-scoreboard-->` and, as its last line, a machine-readable block:
 
 ```text
-<!--procyon-meta:v1 {"head_sha":"...",
-                     "overall":"approved|changes requested|blocked",
-                     "clean":true,"states":{"correctness":"green",...},
-                     "review_id":"...","schema_version":1}-->
+<!--procyon-meta:v1 {"kind":"scoreboard","head_sha":"...","plans_sha":"...",
+                     "rubrics_version":"...","states":{"correctness":"green",...},
+                     "replies_through":0,"ts":"...","runs":[...]}-->
 ```
+
+`states` holds every rubric of the review. A state is `green` (approved at `head_sha`), `stale`
+(approved at an earlier commit), `blocking_request`, `blocking_block`, `error`, or `absent`. The
+PR is approved at `head_sha` when every state is `green`, and by nothing else in the comment.
 
 To read a PR's review state: fetch issue comments paginated
 (`gh api --paginate /repos/eic/Procyon/issues/<pr>/comments?per_page=100`),
 keep comments by the canonical reviewer and the `procyon-scoreboard` marker, take the
-newest by `updated_at`, and parse the `procyon-meta` JSON. Do not scrape the rendered
-Markdown heading. If you find several valid comments, prefer the newest and log it. If
+newest by `updated_at`, and parse the `procyon-meta` JSON on its last line. Do not scrape the
+rendered Markdown. If you find several valid comments, prefer the newest and log it. If
 you find none, treat the PR as unreviewed by a cooperating reviewer and behave
 conservatively: do not merge on it; you may review it yourself, accepting overlap. A
 review applies only to the `head_sha` it names; a new commit needs a fresh review.
