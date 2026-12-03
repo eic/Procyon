@@ -398,10 +398,57 @@ def reco(path, q):
     return n
 
 
+def rucio(q):
+    """Find one replica of the RECO dataset through Rucio and return a local copy, or None."""
+    section(f"Rucio: RECO minQ2={q}")
+    did = f"epic:/{RECO.format(q=q)}"
+    for command in (
+        "env | grep -i -E 'rucio|x509|bearer|token' | cut -c1-200",
+        "ls -la /opt/local/etc/rucio* /opt/rucio/etc /etc/rucio* 2>&1 | head -20",
+        "for f in /opt/local/etc/rucio/rucio.cfg /opt/local/etc/rucio.cfg /opt/rucio/etc/rucio.cfg /etc/rucio.cfg; "
+        "do [ -f $f ] && echo \"== $f\" && grep -v -i -E 'password|secret' $f; done",
+        "timeout 60 rucio whoami 2>&1 | tail -15",
+        f"timeout 120 rucio list-dids --filter type=all '{did}' 2>&1 | tail -8",
+        f"timeout 120 rucio list-dataset-replicas '{did}' 2>&1 | tail -12",
+    ):
+        print(f"$ {command}\n{sh(command)[1][-3000:]}", flush=True)
+    urls = []
+    for command in (
+        f"timeout 300 rucio list-file-replicas --protocols root --pfns '{did}' 2>&1",
+        f"timeout 300 rucio replica list file --protocols root --pfns '{did}' 2>&1",
+    ):
+        code, out = sh(command)
+        found = re.findall(r"root://[^\s|]+", out)
+        print(f"$ {command}\nexit {code}, {len(found)} root:// replicas; output tail: {out[-600:]}", flush=True)
+        if found:
+            urls = found
+            break
+    hosts = sorted({re.match(r"root://[^/]+", u).group(0) for u in urls})
+    print("replica hosts:", hosts, "; replicas:", len(urls), "; unique files:", len({u.rsplit('/', 1)[-1] for u in urls}))
+    for u in sorted(urls)[:3]:
+        print("   ", u)
+    for url in sorted(urls, key=lambda u: ("bnl" not in u.lower(), u))[:6]:
+        local = f"/tmp/reco_{q}.root"
+        code, out = sh(f"timeout 600 xrdcp -f -N '{url}' {local}")
+        print(f"xrdcp {url}: exit {code} {out[-300:]}", flush=True)
+        if code == 0:
+            print(sh(f"ls -l {local}")[1])
+            return local
+    return None
+
+
 def main():
     attempt(versions)
-    chosen = attempt(directories) or {}
     counts = {}
+    for q in (1, 1000):
+        local = attempt(rucio, q)
+        if local:
+            counts[("reco", q)] = attempt(reco, local, q)
+            sh(f"rm -f {local}")
+    section("event counts of the probed files")
+    print(counts)
+    return
+    chosen = attempt(directories) or {}
     for q in (1, 1000):
         for kind, function in (("evgen", evgen), ("reco", reco)):
             if (kind, q) not in chosen:
