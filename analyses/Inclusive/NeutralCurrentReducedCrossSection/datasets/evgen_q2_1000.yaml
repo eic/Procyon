@@ -1,0 +1,21 @@
+# Written by `python3 -m procyon.datasets record`. Not edited by hand.
+dataset: evgen_q2_1000
+identifier: EPIC/EVGEN/DIS/NC/10x100/minQ2=1000
+file_pattern: '*.hepmc3.tree.root'
+files:
+- name: pythia8NCDIS_10x100_minQ2=1000_beamEffects_xAngle=-0.025_hiDiv_1.hepmc3.tree.root
+  size: 2617265547
+  adler32: 209861de
+- name: pythia8NCDIS_10x100_minQ2=1000_beamEffects_xAngle=-0.025_hiDiv_2.hepmc3.tree.root
+  size: 2616486863
+  adler32: c26ef398
+  ci: true
+- name: pythia8NCDIS_10x100_minQ2=1000_beamEffects_xAngle=-0.025_hiDiv_3.hepmc3.tree.root
+  size: 2617143073
+  adler32: c02a6654
+- name: pythia8NCDIS_10x100_minQ2=1000_beamEffects_xAngle=-0.025_hiDiv_4.hepmc3.tree.root
+  size: 2618424028
+  adler32: 81b233f6
+- name: pythia8NCDIS_10x100_minQ2=1000_beamEffects_xAngle=-0.025_hiDiv_5.hepmc3.tree.root
+  size: 2617012300
+  adler32: 41bd7713

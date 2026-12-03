@@ -1,0 +1,90 @@
+independent_variables:
+- header:
+    name: dataset
+    units: ''
+  values:
+  - value: evgen_q2_1
+  - value: evgen_q2_10
+  - value: evgen_q2_100
+  - value: evgen_q2_1000
+dependent_variables:
+- header:
+    name: q2_min
+    units: GeV^2
+  values:
+  - value: 1.0
+  - value: 10.0
+  - value: 100.0
+  - value: 1000.0
+- header:
+    name: events
+    units: ''
+  values:
+  - value: 999176
+  - value: 999993
+  - value: 1000000
+  - value: 1000000
+- header:
+    name: Q2_smallest
+    units: GeV^2
+  values:
+  - value: 0.02237419565350085
+  - value: 8.213055854532413
+  - value: 83.62020554736861
+  - value: 614.3561632425384
+- header:
+    name: Q2_largest
+    units: GeV^2
+  values:
+  - value: 2301.0291314453957
+  - value: 2656.3221390355034
+  - value: 3359.8246047916928
+  - value: 3721.3729606920106
+- header:
+    name: x_smallest
+    units: ''
+  values:
+  - value: 6.808240898850547e-05
+  - value: 0.0024246252513628634
+  - value: 0.02508744753165523
+  - value: 0.17272677230703845
+- header:
+    name: x_largest
+    units: ''
+  values:
+  - value: 1.598982500618016
+  - value: 0.9815392906885533
+  - value: 0.9550236585090925
+  - value: 0.957988801922439
+- header:
+    name: y_smallest
+    units: ''
+  values:
+  - value: 0.0001573485297081481
+  - value: 0.00269697301683121
+  - value: 0.027774432590558232
+  - value: 0.27120418518018763
+- header:
+    name: y_largest
+    units: ''
+  values:
+  - value: 0.9968254401172262
+  - value: 0.9994984650349936
+  - value: 0.9999809793436181
+  - value: 0.9998816400264608
+- header:
+    name: events_below_q2_min
+    units: ''
+  values:
+  - value: 8267
+  - value: 6809
+  - value: 2234
+  - value: 1106
+- header:
+    name: fraction_below_q2_min
+    units: ''
+  values:
+  - value: 0.008273817625723595
+  - value: 0.006809047663333644
+  - value: 0.002234
+  - value: 0.001106
