@@ -1,0 +1,9 @@
+# The pinned checkout of the plans repository (scripts/fetch_plans.py).
+/plans/
+# Everything a workflow produces. Results enter the repository only as text tables under an
+# analysis's reference/ directory.
+/results/
+.snakemake/
+__pycache__/
+.pytest_cache/
+.ruff_cache/

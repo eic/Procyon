@@ -1,0 +1,19 @@
+# Human-owned. The analysis environment is the container each plan pins, not this file: nothing
+# here installs a dependency, and no workflow may install one while it runs.
+[project]
+name = "procyon"
+version = "0"
+description = "Shared library of the Procyon physics analyses"
+requires-python = ">=3.11"
+license = { text = "Apache-2.0" }
+
+[tool.pytest.ini_options]
+addopts = "--import-mode=importlib"
+testpaths = ["scripts", "workflow", "procyon", "analyses"]
+
+[tool.ruff]
+line-length = 120
+extend-exclude = ["plans", "results"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]

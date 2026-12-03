@@ -1,0 +1,21 @@
+# Code ownership encodes the human/AI governance boundary.
+#
+# Humans own everything EXCEPT the AI-authored analyses under `analyses/` and the shared library
+# under `procyon/`, which are reviewed by the AI review agents (see the ProcyonReview repo), not
+# by human code owners. Those lines list no owner, so GitHub requests no human review for them.
+# Last-match-wins keeps every other path human-governed: this file, `.github/`, `scripts/`,
+# `workflow/`, `procyon.toml` and `pyproject.toml`.
+
+*                 @eic/procyon-humans
+
+# AI-authored analyses and shared library: no human code owner; the AI review agents gate these.
+/analyses/
+/procyon/
+
+# The human-written description of the analysis directory contract stays human-owned.
+/analyses/README.md   @eic/procyon-humans
+
+# The pin of the plans repository. A change is validated by scripts/check_layout.py (the new
+# commit must descend from the old one and lie on the plans repository's main branch), so a
+# forward bump needs no human review.
+/plans.lock

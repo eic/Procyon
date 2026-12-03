@@ -1,0 +1,65 @@
+"""Shared preamble of every Procyon analysis workflow. Human-owned.
+
+Each analysis is a Snakemake workflow of its own, run from the repository root:
+
+    snakemake --snakefile analyses/<Area>/<AnalysisName>/Snakefile --config sample=ci --cores 1 ci
+
+Its Snakefile includes this file first:
+
+    include: "../../../workflow/common.smk"
+
+and from then on has:
+
+    ANALYSIS    "<Area>/<AnalysisName>", from the Snakefile's own location
+    SAMPLE      "ci" or "full" (--config sample=...; default "ci")
+    PLAN_FILE   path of the plan's analysis.yaml in the pinned plans checkout
+                (--config plans=DIR; default ./plans). List it as an input of every rule that
+                uses a value from PLAN.
+    PLAN        that file, parsed. The plan is the configuration: read values from here.
+    RESULTS     "results/<Area>/<AnalysisName>/<SAMPLE>", where every output goes
+
+The shared library `procyon` is importable from scripts and rules. Nothing here contains analysis
+logic.
+"""
+
+import os
+import pathlib
+import tomllib
+
+import yaml
+from snakemake.exceptions import WorkflowError
+
+REPOSITORY = pathlib.Path(workflow.current_basedir).parent
+PROJECT = tomllib.loads((REPOSITORY / "procyon.toml").read_text(encoding="utf-8"))
+
+try:
+    ANALYSIS = pathlib.Path(workflow.basedir).relative_to(REPOSITORY / "analyses").as_posix()
+except ValueError:
+    ANALYSIS = ""
+if ANALYSIS.count("/") != 1:
+    raise WorkflowError(f"{workflow.basedir} is not an analysis directory analyses/<Area>/<AnalysisName>")
+
+SAMPLE = config.get("sample", "ci")
+if SAMPLE not in ("ci", "full"):
+    raise WorkflowError(f"sample must be 'ci' or 'full', not {SAMPLE!r}")
+
+_plans = pathlib.Path(config.get("plans", REPOSITORY / "plans"))
+_candidates = [
+    _plans / PROJECT["plans"][directory] / ANALYSIS / "analysis.yaml"
+    for directory in ("active_dir", "completed_dir")
+]
+PLAN_FILE = next((str(path) for path in _candidates if path.is_file()), None)
+if PLAN_FILE is None:
+    raise WorkflowError(
+        f"no plan {ANALYSIS} under {_plans}; fetch the pinned plans with scripts/fetch_plans.py"
+    )
+with open(PLAN_FILE, encoding="utf-8") as _stream:
+    PLAN = yaml.safe_load(_stream)
+if PLAN.get("id") != ANALYSIS:
+    raise WorkflowError(f"{PLAN_FILE} has id {PLAN.get('id')!r}, not {ANALYSIS!r}")
+
+RESULTS = f"results/{ANALYSIS}/{SAMPLE}"
+
+os.environ["PYTHONPATH"] = os.pathsep.join(
+    part for part in (str(REPOSITORY), os.environ.get("PYTHONPATH")) if part
+)

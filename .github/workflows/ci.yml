@@ -1,0 +1,49 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # The review engine waits for a check named `build`.
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install the tools the checks need
+        run: python3 -m pip install pyyaml pytest ruff snakemake
+      - name: Read the plans pin
+        id: plans
+        run: python3 scripts/fetch_plans.py --print >> "$GITHUB_OUTPUT"
+      - name: Check out the pinned plans
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ steps.plans.outputs.repository }}
+          ref: ${{ steps.plans.outputs.commit }}
+          path: plans
+          fetch-depth: 0
+          # The default token reads the plans repository only while it is public.
+          token: ${{ secrets.PLANS_READ_TOKEN || github.token }}
+      - name: Fetch the plans repository's branches
+        run: git -C plans fetch --quiet origin '+refs/heads/*:refs/remotes/origin/*'
+      - name: Lint
+        run: ruff check .
+      - name: Tests
+        run: python3 -m pytest -q
+      - name: Layout, plans pin, and protected results
+        run: >
+          python3 scripts/check_layout.py --plans plans
+          ${{ github.event_name == 'pull_request' && format('--base origin/{0}', github.base_ref) || '' }}

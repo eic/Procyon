@@ -1,0 +1,40 @@
+# Canonical, human-owned project configuration. No credentials belong here.
+# Read by the checks in scripts/. It is not in the format eic/EpsilonEridaniTools reads.
+schema_version = 1
+
+[project]
+name = "Procyon"
+branch = "main"
+codeowners = ["@eic/procyon-humans"]
+
+[repositories]
+content = "eic/Procyon"
+plans = "eic/ProcyonAnalyses"
+review = "eic/ProcyonReview"
+
+[plans]
+# The pin of the plans repository, and the branch a pinned commit must lie on.
+lock = "plans.lock"
+branch = "main"
+active_dir = "ProcyonAnalyses"
+completed_dir = "Completed"
+
+[paths]
+# Paths a pull request may change and still merge on AI review alone.
+ai_owned = ["analyses/", "procyon/"]
+# Human-owned files that a machine-validated, forward-only change may also touch.
+guarded = ["plans.lock"]
+
+[reference]
+# Tolerance within which a regenerated table must equal the committed reference/ci/ table.
+# Integers, strings and booleans must be identical.
+rtol = 1e-9
+atol = 0.0
+
+[layout]
+# Generated or binary files are never committed; results enter only as text under reference/.
+forbidden_suffixes = [
+  ".root", ".hepmc", ".hepmc3", ".png", ".jpg", ".jpeg", ".gif", ".pdf", ".svg", ".eps",
+  ".pkl", ".pickle", ".npy", ".npz", ".parquet", ".h5", ".hdf5", ".ipynb", ".gz", ".zst", ".tar",
+]
+max_file_bytes = 1000000

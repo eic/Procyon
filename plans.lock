@@ -1,0 +1,5 @@
+# The commit of the plans repository that the analyses in this repository implement.
+# It moves forward only, along the plans repository's main branch; scripts/check_layout.py
+# enforces both.
+repository = "eic/ProcyonAnalyses"
+commit = "da9f4cba7700823b96d6b932ec60e4fec518e410"
