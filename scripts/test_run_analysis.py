@@ -205,3 +205,22 @@ def test_print_command_runs_nothing(repository: pathlib.Path, capsys: pytest.Cap
     assert code == 0 and printed.startswith("snakemake --snakefile analyses/Inclusive/Example/Snakefile")
     assert "--executor slurm" in printed and "slurm_account=def-someone" in printed
     assert not (repository / "results").exists()
+
+
+def test_dataset_manifests_are_checked_in_the_container(
+    repository: pathlib.Path, capsys: pytest.CaptureFixture, monkeypatch: pytest.MonkeyPatch
+):
+    with pytest.raises(run_analysis.RunError, match="holds no manifest"):
+        run_analysis.datasets_command(repository, ANALYSIS)
+    for name in ("b=1.yaml", "a.yaml"):
+        path = repository / "analyses" / ANALYSIS / "datasets" / name
+        path.parent.mkdir(exist_ok=True)
+        path.write_text("", encoding="utf-8")
+    command = run_analysis.datasets_command(repository, ANALYSIS, checksums=True)
+    assert command[:2] == ["bash", "-c"]
+    assert f"for manifest in analyses/{ANALYSIS}/datasets/a.yaml analyses/{ANALYSIS}/datasets/b=1.yaml;" in command[2]
+    assert 'python3 -m procyon.datasets check --checksums --manifest "$manifest" || status=1' in command[2]
+    monkeypatch.setattr(run_analysis.shutil, "which", lambda name: f"/usr/bin/{name}")
+    assert run(repository, "--check-datasets", "--runtime", "docker", "--print-command") == 0
+    printed = capsys.readouterr().out
+    assert printed.startswith("docker run --rm") and "procyon.datasets check --manifest" in printed

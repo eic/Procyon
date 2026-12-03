@@ -1,0 +1,72 @@
+name: datasets
+
+# Compares every dataset manifest with the storage and the catalogue as they are now, so that a
+# dataset that changed under its identifier is noticed before a workflow stops on it.
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+  push:
+    branches: [ccr-bda22fee-huikkf]
+    paths: [".github/workflows/datasets.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  analyses:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.list.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python3 -m pip install pyyaml
+      - name: Read the plans pin
+        id: plans
+        run: python3 scripts/fetch_plans.py --print >> "$GITHUB_OUTPUT"
+      - name: Check out the pinned plans
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ steps.plans.outputs.repository }}
+          ref: ${{ steps.plans.outputs.commit }}
+          path: plans
+          token: ${{ secrets.PLANS_READ_TOKEN || github.token }}
+      - name: List the analyses
+        id: list
+        run: python3 scripts/list_analyses.py --plans plans | tee -a "$GITHUB_OUTPUT"
+
+  check:
+    needs: analyses
+    if: needs.analyses.outputs.matrix != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJson(needs.analyses.outputs.matrix) }}
+    name: check (${{ matrix.analysis }})
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python3 -m pip install pyyaml
+      - name: Read the plans pin
+        id: plans
+        run: python3 scripts/fetch_plans.py --print >> "$GITHUB_OUTPUT"
+      - name: Check out the pinned plans
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ steps.plans.outputs.repository }}
+          ref: ${{ steps.plans.outputs.commit }}
+          path: plans
+          token: ${{ secrets.PLANS_READ_TOKEN || github.token }}
+      - name: Free disk space for the container
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL
+      - name: Pull the pinned container
+        run: docker pull --quiet "${{ matrix.image }}"
+      - name: Compare the manifests with the storage
+        run: python3 scripts/run_analysis.py "${{ matrix.analysis }}" --check-datasets --runtime docker

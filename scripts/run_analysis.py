@@ -40,6 +40,10 @@ Defaults come from the environment, so that a worker's operator sets them once:
 ``APPTAINER_CACHEDIR``), ``PROCYON_SNAKEMAKE_PROFILE``, ``PROCYON_SLURM_ACCOUNT``,
 ``PROCYON_SLURM_PARTITION``.
 
+``--check-datasets`` runs no workflow: it compares every dataset manifest of the analysis with
+the storage and the catalogue as they are now (``python3 -m procyon.datasets check``), in the
+container; with ``--checksums`` it reads every file and recomputes its checksum.
+
 ``--update-reference`` replaces ``reference/ci/`` by the tables the run produced instead of
 comparing with it. ``--print-command`` prints the command that would run the workflow and runs
 nothing.
@@ -159,6 +163,16 @@ def container_command(
     raise RunError(f"unknown container runtime {runtime!r}")
 
 
+def datasets_command(root: pathlib.Path, analysis: str, checksums: bool = False) -> list[str]:
+    """The command that compares every dataset manifest of an analysis with the storage."""
+    manifests = sorted((root / "analyses" / analysis / "datasets").glob("*.yaml"))
+    if not manifests:
+        raise RunError(f"analyses/{analysis}/datasets holds no manifest")
+    check = "python3 -m procyon.datasets check" + (" --checksums" if checksums else "") + ' --manifest "$manifest"'
+    names = shlex.join(manifest.relative_to(root).as_posix() for manifest in manifests)
+    return ["bash", "-c", f"status=0; for manifest in {names}; do {check} || status=1; done; exit $status"]
+
+
 def ensure_plans(root: pathlib.Path, plans: pathlib.Path) -> None:
     """Make ``plans`` a checkout of the pinned commit, fetching only when it is not one already."""
     config = check_layout.load_config(root)
@@ -213,6 +227,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--jobs", type=int, help="with Slurm: the largest number of jobs queued at once")
     parser.add_argument("--plans", type=pathlib.Path, default=pathlib.Path("plans"), help="default: ./plans")
     parser.add_argument("--update-reference", action="store_true", help="replace reference/ci/ by the produced tables")
+    parser.add_argument("--check-datasets", action="store_true", help="compare the dataset manifests with the storage")
+    parser.add_argument("--checksums", action="store_true", help="with --check-datasets: recompute every checksum")
     parser.add_argument("--print-command", action="store_true", help="print the workflow command and run nothing")
     parser.add_argument("--root", type=pathlib.Path, default=ROOT, help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
@@ -240,7 +256,11 @@ def main(argv: list[str] | None = None) -> int:
         inner = snakemake_command(
             args.analysis, args.sample, plans_argument, args.cores, args.profile, slurm, args.jobs, cache, outside
         )
-        if runs_from_host(args.sample, args.profile, slurm):
+        if args.check_datasets:
+            command = container_command(
+                runtime, image_of(plan), root, [], datasets_command(root, args.analysis, args.checksums)
+            )
+        elif runs_from_host(args.sample, args.profile, slurm):
             if runtime != "apptainer":
                 raise RunError(
                     "--profile and the Slurm options start each job through Apptainer: use --runtime apptainer"
@@ -255,6 +275,8 @@ def main(argv: list[str] | None = None) -> int:
         print(shlex.join(command))
         return 0
 
+    if args.check_datasets:
+        return 0 if step(f"{args.analysis}: dataset manifests against the storage", command, root, environment) else 1
     results = root / "results" / args.analysis / args.sample
     reference = root / "analyses" / args.analysis / "reference" / "ci"
     if not step(f"{args.analysis}: the {args.sample} target in {image_of(plan)}", command, root, environment):
