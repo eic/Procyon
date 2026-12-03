@@ -1,0 +1,31 @@
+name: probe
+on:
+  push:
+    branches: [ccr-bda22fee-huikkf]
+permissions:
+  contents: read
+jobs:
+  explore:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Image labels
+        shell: bash -e -o pipefail {0}
+        run: |
+          for tag in 26.11.0-stable 26.12.0-stable; do
+            echo "== $tag"
+            skopeo inspect "docker://ghcr.io/eic/eic_xl:$tag" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("Digest")); [print("  ", k, "=", str(v)[:120]) for k, v in sorted((d.get("Labels") or {}).items())]; print("  env:", [e for e in d.get("Env", []) if any(w in e for w in ("EIC", "VERSION", "DETECTOR", "JUG"))][:20])'
+          done
+      - name: EICrecon versions
+        shell: bash -e -o pipefail {0}
+        run: |
+          for tag in 26.11.0-stable 26.12.0-stable; do
+            echo "== $tag"
+            docker run --rm "ghcr.io/eic/eic_xl:$tag" bash -c 'eicrecon --version 2>&1 | tail -5; echo "rc=$?"; command -v eicrecon; ls /opt/local/lib/EICrecon/plugins 2>/dev/null | head -5'
+          done
+      - name: Campaigns
+        shell: bash -e -o pipefail {0}
+        run: |
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e USER=procyon -e LOGNAME=procyon \
+            -v "$PWD:$PWD" -w "$PWD" ghcr.io/eic/eic_xl:26.11.0-stable \
+            bash -c 'python3 probe/explore.py 2>&1 | grep -viE "password|secret"'
