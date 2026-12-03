@@ -17,13 +17,16 @@ and from then on has:
                 uses a value from PLAN.
     PLAN        that file, parsed. The plan is the configuration: read values from here.
     RESULTS     "results/<Area>/<AnalysisName>/<SAMPLE>", where every output goes
+    HERE        the analysis directory, as a path from the repository root
+    PROJECT     procyon.toml, parsed
 
-The shared library `procyon` is importable from scripts and rules. Nothing here contains analysis
-logic.
+The shared library `procyon` is importable from the Snakefile, from scripts and from rules. Nothing
+here contains analysis logic.
 """
 
 import os
 import pathlib
+import sys
 import tomllib
 
 import yaml
@@ -59,7 +62,10 @@ if PLAN.get("id") != ANALYSIS:
     raise WorkflowError(f"{PLAN_FILE} has id {PLAN.get('id')!r}, not {ANALYSIS!r}")
 
 RESULTS = f"results/{ANALYSIS}/{SAMPLE}"
+HERE = f"analyses/{ANALYSIS}"
 
+if str(REPOSITORY) not in sys.path:
+    sys.path.insert(0, str(REPOSITORY))
 os.environ["PYTHONPATH"] = os.pathsep.join(
     part for part in (str(REPOSITORY), os.environ.get("PYTHONPATH")) if part
 )

@@ -38,3 +38,8 @@ forbidden_suffixes = [
   ".pkl", ".pickle", ".npy", ".npz", ".parquet", ".h5", ".hdf5", ".ipynb", ".gz", ".zst", ".tar",
 ]
 max_file_bytes = 1000000
+
+[storage]
+# Where datasets of kind `xrootd` are read from: a plan identifier EPIC/<path> names the
+# directory <xrootd_epic>/<path>.
+xrootd_epic = "root://dtn2304.jlab.org:8443//jlab-osdf-ro/eic/EPIC/volatile"

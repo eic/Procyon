@@ -17,6 +17,10 @@ ANALYSIS = "Inclusive/Example"
 SNAKEFILE = """\
 include: "../../../workflow/common.smk"
 
+import procyon
+
+assert pathlib.Path(HERE, "Snakefile").is_file() and PROJECT["plans"]["lock"]
+
 rule ci:
     input:
         f"{RESULTS}/probe.yaml",

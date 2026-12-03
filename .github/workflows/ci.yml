@@ -24,7 +24,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install the tools the checks need
-        run: python3 -m pip install pyyaml pytest ruff snakemake
+        run: python3 -m pip install pyyaml pytest ruff snakemake numpy awkward uproot
       - name: Read the plans pin
         id: plans
         run: python3 scripts/fetch_plans.py --print >> "$GITHUB_OUTPUT"
@@ -47,3 +47,85 @@ jobs:
         run: >
           python3 scripts/check_layout.py --plans plans
           ${{ github.event_name == 'pull_request' && format('--base origin/{0}', github.base_ref) || '' }}
+
+  # Which analyses exist, and the container each plan pins.
+  analyses:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.list.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python3 -m pip install pyyaml
+      - name: Read the plans pin
+        id: plans
+        run: python3 scripts/fetch_plans.py --print >> "$GITHUB_OUTPUT"
+      - name: Check out the pinned plans
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ steps.plans.outputs.repository }}
+          ref: ${{ steps.plans.outputs.commit }}
+          path: plans
+          token: ${{ secrets.PLANS_READ_TOKEN || github.token }}
+      - name: List the analyses
+        id: list
+        run: python3 scripts/list_analyses.py --plans plans | tee -a "$GITHUB_OUTPUT"
+
+  # Re-executes each analysis's `ci` target in the container its plan pins, and compares the
+  # tables it writes with the committed reference/ci/. This is what makes a committed table a
+  # statement about the code at this commit.
+  reproduce:
+    needs: analyses
+    if: needs.analyses.outputs.matrix != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJson(needs.analyses.outputs.matrix) }}
+    name: reproduce (${{ matrix.analysis }})
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python3 -m pip install pyyaml
+      - name: Read the plans pin
+        id: plans
+        run: python3 scripts/fetch_plans.py --print >> "$GITHUB_OUTPUT"
+      - name: Check out the pinned plans
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ steps.plans.outputs.repository }}
+          ref: ${{ steps.plans.outputs.commit }}
+          path: plans
+          token: ${{ secrets.PLANS_READ_TOKEN || github.token }}
+      - name: Free disk space for the container and the CI sample
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL
+      - name: Pull the pinned container
+        run: docker pull --quiet "${{ matrix.image }}"
+      - name: Run the ci target in the container
+        run: >
+          docker run --rm -v "$PWD:/work" -w /work "${{ matrix.image }}" bash -c
+          'snakemake --snakefile "analyses/${{ matrix.analysis }}/Snakefile"
+          --config sample=ci plans=plans --cores "$(nproc)" ci'
+      - name: Compare the tables with reference/ci
+        run: >
+          python3 scripts/compare_tables.py
+          --reference "analyses/${{ matrix.analysis }}/reference/ci"
+          --produced "results/${{ matrix.analysis }}/ci"
+      - name: Acceptance quantities are emitted
+        run: |
+          if [ -d "results/${{ matrix.analysis }}/ci/acceptance" ]; then
+            python3 scripts/check_acceptance.py --plan "${{ matrix.plan }}" \
+              --values "results/${{ matrix.analysis }}/ci/acceptance" --presence-only | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Keep the produced tables
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tables-${{ strategy.job-index }}
+          path: results/**/*.yaml
+          if-no-files-found: ignore

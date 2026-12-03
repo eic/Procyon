@@ -15,6 +15,7 @@ import check_acceptance
 import check_layout
 import compare_tables
 import fetch_plans
+import list_analyses
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 ANALYSIS = "Inclusive/Example"
@@ -343,3 +344,22 @@ def test_exemplar_plan_shape_is_understood():
                          "acceptance": [
                              {"quantity": "min_true_q2_over_threshold", "relation": ">=", "value": 0.9999}]}]}
     assert check_acceptance.evaluate(plan, {"T0.1": {"min_true_q2_over_threshold": 1.0}}, ["T0.1"])[0].passed
+
+
+# --- list_analyses --------------------------------------------------------------------------
+
+
+def test_matrix_lists_each_analysis_with_its_pinned_image(box: Sandbox, capsys: pytest.CaptureFixture):
+    box.fetch()
+    commit(box.code, "head")
+    assert list_analyses.matrix(box.code, box.plans) == []
+    container = {"image": "ghcr.io/eic/eic_xl", "tag": "1.0-stable", "digest": "sha256:" + "a" * 64}
+    plan = box.plans / "ProcyonAnalyses" / ANALYSIS / "analysis.yaml"
+    plan.write_text(yaml.safe_dump({"id": ANALYSIS, "environment": {"container": container}}), encoding="utf-8")
+    box.add_analysis()
+    commit(box.code, "analysis")
+    expected = [{"analysis": ANALYSIS, "plan": plan.as_posix(), "image": "ghcr.io/eic/eic_xl@sha256:" + "a" * 64}]
+    assert list_analyses.matrix(box.code, box.plans) == expected
+    assert list_analyses.main(["--root", str(box.code), "--plans", str(box.plans)]) == 0
+    line = capsys.readouterr().out.splitlines()[-1]
+    assert line.startswith("matrix=[{") and "\n" not in line and "1.0-stable" not in line
