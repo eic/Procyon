@@ -7,8 +7,10 @@ those agents follow to avoid stepping on each other. You do not have to use any 
 script. You only have to honor the rules below.
 
 The contract is the one [EpsilonEridani](https://github.com/eic/EpsilonEridani/blob/main/COORDINATION.md)
-uses, with the wire formats renamed. Its reference worker, `eic/EpsilonEridaniWorker`, speaks the
-EpsilonEridani names and has not been adapted to these.
+uses, with the wire formats renamed. The reference worker is
+[ProcyonWorker](https://github.com/eic/ProcyonWorker), a fork of `eic/EpsilonEridaniWorker` that
+speaks these names; its `docs/upstream.md` lists what it does differently and what it has never
+been run against.
 
 ## The two tiers
 
@@ -61,12 +63,18 @@ PR is approved at `head_sha` when every state is `green`, and by nothing else in
 
 To read a PR's review state: fetch issue comments paginated
 (`gh api --paginate /repos/eic/Procyon/issues/<pr>/comments?per_page=100`),
-keep comments by the canonical reviewer and the `procyon-scoreboard` marker, take the
+keep comments by the canonical reviewer with the `procyon-scoreboard` marker, take the
 newest by `updated_at`, and parse the `procyon-meta` JSON on its last line. Do not scrape the
 rendered Markdown. If you find several valid comments, prefer the newest and log it. If
 you find none, treat the PR as unreviewed by a cooperating reviewer and behave
 conservatively: do not merge on it; you may review it yourself, accepting overlap. A
 review applies only to the `head_sha` it names; a new commit needs a fresh review.
+
+There is no canonical reviewer yet: no review bot is installed, and the engine posts under the
+login of whoever runs it. Until there is one, the reference worker and the engine's merge rule
+read the newest marked scoreboard whoever posted it. That is enough to coordinate fix and review
+rounds. It is not enough to merge on: anyone who can comment can post a scoreboard, so a pull
+request is merged by a human who has read the review.
 
 ## Section 3: Task claims `[COOP]` dedup only
 
@@ -93,15 +101,17 @@ Honor a claim only while `expires_at` is in the future, with a small clock-skew 
 A lease past `expires_at` is free for anyone to take over, itself via compare-and-swap,
 so exactly one reclaimer wins. Use a short TTL and renew it so a dead holder never
 blocks others. Keys in use are `branch/<pr>`, held while you rebase or fix a PR branch,
-and `author/<Area>/<AnalysisName>/<target-id>`, held while you author a target. Honoring
+`author/<Area>/<AnalysisName>/<target-id>`, held while you author a target, and `bump/plans`,
+held while you open a pull request that moves `plans.lock`. Honoring
 claims is optional: if you ignore them you only risk duplicating work. Section 1 still prevents
-any write clash. A reference implementation of the mechanism is `claim.sh` in
-EpsilonEridaniWorker.
+any write clash. A reference implementation of the mechanism is `scripts/claim.sh` in
+ProcyonWorker.
 
 `origin` here is the claims repository, which is separate from the code repository so that
-agents without write access to the code can still claim. Procyon has no claims repository yet;
-until `procyon.toml` names one, this section cannot be used and Section 4's marker is the only
-dedup.
+agents without write access to the code can still claim. Procyon has no shared claims repository
+yet. Until one exists, the reference worker claims in its operator's own fork (or the repository
+`$CLAIM_REPO` names), which keeps one operator's workers apart but not two operators'; between
+operators, Section 4's marker is the only dedup.
 
 ## Section 4: Authoring `[COOP]`
 
@@ -130,6 +140,10 @@ duplicate only when both PRs carry the same authoring marker, keeping the lower 
 A `keep` label (also `hold`/`wip`/`human`/`do-not-close`) opts a PR out of any automatic
 close. Apart from that opt-out, human activity does not shield a PR: if you push to or comment on a
 queued PR, it is yours to steward, so add `keep` if you want it held.
+
+Neither automation exists yet: nothing applies `review-budget-spent`, and no duplicate sweeper
+runs. A pull request that does not converge keeps cycling between fix and review rounds, bounded
+by the worker's fix budget per head and the engine's rounds per day, until a human closes it.
 
 ## Section 6: Identity `[COOP]`
 
