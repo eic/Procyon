@@ -41,7 +41,7 @@ to physics analysis instead of formalized mathematics.
 | Roadmap target: a statement to prove | Plan target: deliverables, with numerical acceptance criteria |
 | `Roadmap: <Area>` in the PR description | `Analysis: <Area>/<AnalysisName>` in the PR description |
 | Pinned Mathlib and Lean toolchain | Container digest and dataset identifiers, pinned by the plan |
-| `lake-manifest.json`, forward-only | `plans.lock`, forward-only along the plans repository's `main` |
+| Dependency pin file, forward-only | `plans.lock`, forward-only along the plans repository's `main` |
 | The Lean kernel checks every proof | CI re-executes the workflow and compares its tables |
 | No `sorry`, no extra axioms | No committed result that CI cannot regenerate; no typed-in number |
 | A theorem is done when it merges | A target is done when its acceptance criteria pass on the full run |
