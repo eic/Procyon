@@ -34,7 +34,6 @@ so its manifest does not list them. It carries ``kind: rucio``, no ``file_patter
     catalogue:
       files: <number of files>
       bytes: <their total size>
-      events: <their total number of events>
       sha256: <digest of the listing: one line "<name>\t<size>\t<adler32>\n" per file, by name>
 
 ``resolve`` gives the files of a sample: for the full sample of such a dataset it asks the
@@ -65,7 +64,7 @@ IDENTIFIER_ROOT = "EPIC/"
 CHUNK = 16 * 1024 * 1024
 SAMPLES = ("ci", "full")
 KINDS = ("xrootd", "rucio")
-CATALOGUE_KEYS = ("files", "bytes", "events", "sha256")
+CATALOGUE_KEYS = ("files", "bytes", "sha256")
 
 
 class DatasetError(RuntimeError):
@@ -271,37 +270,33 @@ def split_did(identifier: str) -> tuple[str, str]:
     return scope, name
 
 
-def catalogue_entries(listing) -> tuple[tuple[FileEntry, ...], int]:
-    """The files of a Rucio dataset, ordered by name, and their total number of events.
+def catalogue_entries(listing) -> tuple[FileEntry, ...]:
+    """The files of a Rucio dataset, ordered by name.
 
-    ``listing`` is what the Rucio client's ``list_files`` yields: mappings with ``name``, ``bytes``,
-    ``adler32`` and ``events``. A file without a size or an Adler-32 checksum is an error.
+    ``listing`` is what the Rucio client's ``list_files`` yields: mappings with ``name``, ``bytes``
+    and ``adler32``. A file without a size or an Adler-32 checksum is an error.
     """
-    entries, events = [], 0
+    entries = []
     for item in listing:
         checksum = item.get("adler32")
         if not isinstance(item.get("bytes"), int) or not re.fullmatch(r"[0-9a-fA-F]{8}", checksum or ""):
             raise DatasetError(f"{item.get('name')}: the catalogue has no size or no adler32 for it")
         entries.append(FileEntry(name=item["name"], size=item["bytes"], adler32=checksum.lower()))
-        events += item.get("events") or 0
     names = [entry.name for entry in entries]
     if len(set(names)) != len(names):
         raise DatasetError("the catalogue lists a file name twice")
-    return tuple(sorted(entries, key=lambda entry: entry.name)), events
+    return tuple(sorted(entries, key=lambda entry: entry.name))
 
 
-def summarise_catalogue(entries: tuple[FileEntry, ...], events: int) -> dict:
+def summarise_catalogue(entries: tuple[FileEntry, ...]) -> dict:
     """The summary of a dataset's listing that a Rucio manifest records."""
     digest = hashlib.sha256()
     for entry in entries:
         digest.update(f"{entry.name}\t{entry.size}\t{entry.adler32}\n".encode())
-    return {
-        "files": len(entries), "bytes": sum(entry.size for entry in entries), "events": events,
-        "sha256": digest.hexdigest(),
-    }  # fmt: skip
+    return {"files": len(entries), "bytes": sum(entry.size for entry in entries), "sha256": digest.hexdigest()}
 
 
-def rucio_listing(identifier: str) -> tuple[tuple[FileEntry, ...], int]:
+def rucio_listing(identifier: str) -> tuple[FileEntry, ...]:
     """The files of a Rucio dataset as the catalogue lists them now; see ``catalogue_entries``."""
     from rucio.client import Client
 
@@ -347,8 +342,8 @@ def resolve(manifest: Manifest, sample: str) -> tuple[FileEntry, ...]:
     """
     if manifest.kind == "xrootd" or sample == "ci":
         return manifest.sample(sample)
-    entries, events = rucio_listing(manifest.identifier)
-    found = summarise_catalogue(entries, events)
+    entries = rucio_listing(manifest.identifier)
+    found = summarise_catalogue(entries)
     if found != manifest.catalogue:
         raise DatasetError(
             f"{manifest.dataset}: the catalogue lists {found}, the manifest records {manifest.catalogue}"
@@ -366,12 +361,12 @@ def locate(manifest: Manifest, entries: tuple[FileEntry, ...], prefix: str | Non
 
 def record_rucio(key: str, identifier: str) -> Manifest:
     """Build the manifest of a Rucio dataset from the catalogue as it is now."""
-    entries, events = rucio_listing(identifier)
+    entries = rucio_listing(identifier)
     if not entries:
         raise DatasetError(f"the catalogue lists no file of {identifier}")
     ci_file = smallest([(entry.name, entry.size) for entry in entries])
     files = tuple(dataclasses.replace(entry, ci=True) for entry in entries if entry.name == ci_file)
-    return Manifest(key, identifier, None, files, kind="rucio", catalogue=summarise_catalogue(entries, events))
+    return Manifest(key, identifier, None, files, kind="rucio", catalogue=summarise_catalogue(entries))
 
 
 def record(plan: dict, key: str, prefix: str) -> Manifest:
@@ -408,8 +403,8 @@ def check(manifest: Manifest, prefix: str, checksums: bool = False) -> list[str]
     sample are verified on the storage.
     """
     if manifest.kind == "rucio":
-        entries, events = rucio_listing(manifest.identifier)
-        found, listed = summarise_catalogue(entries, events), {entry.name: entry for entry in entries}
+        entries = rucio_listing(manifest.identifier)
+        found, listed = summarise_catalogue(entries), {entry.name: entry for entry in entries}
         errors = [] if found == manifest.catalogue else [
             f"the catalogue lists {found}, the manifest records {manifest.catalogue}"
         ]  # fmt: skip

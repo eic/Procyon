@@ -127,12 +127,12 @@ LISTING = [
 
 
 def test_catalogue_listing_is_ordered_summed_and_digested():
-    entries, events = datasets.catalogue_entries(LISTING)
+    entries = datasets.catalogue_entries(LISTING)
     assert [entry.name[-6:] for entry in entries] == ["a.root", "b.root", "c.root"]
-    assert entries[1].adler32 == "0000000b" and events == 30
-    summary = datasets.summarise_catalogue(entries, events)
-    assert {key: summary[key] for key in ("files", "bytes", "events")} == {"files": 3, "bytes": 17, "events": 30}
-    changed = datasets.summarise_catalogue((*entries[:2], datasets.FileEntry(entries[2].name, 5, "0000000d")), 30)
+    assert entries[1].adler32 == "0000000b"
+    summary = datasets.summarise_catalogue(entries)
+    assert {key: summary[key] for key in ("files", "bytes")} == {"files": 3, "bytes": 17}
+    changed = datasets.summarise_catalogue((*entries[:2], datasets.FileEntry(entries[2].name, 5, "0000000d")))
     assert changed["sha256"] != summary["sha256"] and len(summary["sha256"]) == 64
     with pytest.raises(datasets.DatasetError, match="no size or no adler32"):
         datasets.catalogue_entries([{"name": "x", "bytes": 1, "adler32": None}])

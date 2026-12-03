@@ -98,22 +98,26 @@ and the first of its targets is implemented. No target is discharged: no run on 
 datasets exists.
 
 - **Running in CI** (`.github/workflows/ci.yml`) — the job `build`: lint, the tests, and the
-  layout and pin checks; the job `reproduce`: each analysis's `ci` target, run inside the
-  container its plan pins on the CI sample of its dataset manifests, with the tables it writes
-  compared with `reference/ci/` and the acceptance quantities checked for presence.
+  layout and pin checks; the job `reproduce`: `scripts/run_analysis.py` for each analysis, which
+  runs its `ci` target inside the container its plan pins, reading the CI sample of its dataset
+  manifests over XRootD, compares the tables it writes with `reference/ci/`, and checks the
+  acceptance quantities for presence.
+- **Run once, by hand** — `scripts/run_analysis.py` under Docker, Podman and Apptainer on a GitHub
+  runner, with identical tables; a Rucio dataset recorded, resolved to replicas on disk and
+  verified (`procyon.datasets`).
+- **Written, never run** — Snakemake from the host with the Slurm executor
+  (`scripts/run_analysis.py --slurm-account …`); the review engine, adapted in
+  [ProcyonReview](https://github.com/eic/ProcyonReview/blob/main/docs/engine-integration.md),
+  which has not reviewed a pull request; the worker,
+  [ProcyonWorker](https://github.com/eic/ProcyonWorker), a fork of EpsilonEridaniWorker, which
+  has not run a round.
 - **Specified, not built** — the trusted pipeline that runs `full` after a merge, writes
-  `reference/full/` and evaluates the acceptance criteria; a check that a dataset manifest still
-  lists exactly the files of its dataset; passing the result of `reproduce` to the reviewers.
-  Until the last exists, reviewers are not told whether `reference/ci/` was regenerated, and must
-  treat it as the author's claim.
-- **Not adapted** — the review engine. The rubrics are written to the contract of the engine in
-  [EpsilonEridaniReview](https://github.com/eic/EpsilonEridaniReview); what that engine needs
-  before it can review a Procyon pull request is listed in
-  [`docs/engine-integration.md`](https://github.com/eic/ProcyonReview/blob/main/docs/engine-integration.md).
-  There is no worker, no claims repository and no auto-merge.
-- **Human setup outstanding** — the teams `@eic/procyon-humans` and
-  `@eic/procyon-analysis-reviewers` named in the `CODEOWNERS` files; branch protection requiring
-  the `build` check.
+  `reference/full/` and evaluates the acceptance criteria; a scheduled
+  `python3 -m procyon.datasets check` of every manifest; the claims repository; auto-merge. Until
+  auto-merge exists, a pull request here is merged by a human.
+- **Human setup outstanding** — write access to the three repositories for the teams
+  `@eic/procyon-humans` and `@eic/procyon-analysis-reviewers`, without which GitHub does not
+  resolve them in the `CODEOWNERS` files; branch protection requiring the `build` check.
 
 ## License
 
