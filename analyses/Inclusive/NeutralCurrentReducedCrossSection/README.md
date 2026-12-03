@@ -76,8 +76,8 @@ says only "before and after the hard scattering". The criterion here is this imp
 choice, and awaits a human decision in the plan: the hard scattering is the vertex of the line at
 which a particle from the hadron side enters as well, the one vertex of the line with more than
 one incoming particle. It uses only the parent–daughter links of the HepMC3 record (A. Buckley
-et al., Comput. Phys. Commun. 260 (2021) 107310, arXiv:1912.08005), as convention 1 does for the
-lepton line, and none of the generator's own status codes. In the Pythia 8 records of these
+et al., Comput. Phys. Commun. 260 (2021) 107310, arXiv:1912.08005), as the plan's convention 1
+does for the lepton line, and none of the generator's own status codes. In the Pythia 8 records of these
 samples (C. Bierlich et al., *A comprehensive guide to the physics and usage of PYTHIA 8.3*,
 SciPost Phys. Codebases 8 (2022), arXiv:2203.11601; the files do not record the generator
 version) that vertex is expected to be the one where the electron and the parton of the hard
@@ -98,8 +98,9 @@ A zero in the columns of emission after the hard scattering means that the recor
 photon leaving a vertex of the lepton line after the hard-scattering vertex, in the
 parent–daughter links of the record. The count documents the event record as the generator wrote
 it; it is not a statement that final-state QED radiation was absent from the simulation, which a
-generator may have recorded in another form or not at all. The table's photon columns carry the
-same statement as a qualifier.
+generator may have recorded in another form or not at all. The table's photon columns carry this
+statement as the qualifier `counted from`, and the criterion for the hard scattering as the
+qualifier `hard scattering`.
 
 Besides the columns the plan asks for, the table carries, read from the plan, each sample's
 `identifier` and `q2_min`, the generator-level Q² threshold, and the number of `files` combined in

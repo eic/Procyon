@@ -93,6 +93,17 @@ dependent_variables:
     value: a photon among the outgoing particles of a vertex of the lepton line, in
       the parent-daughter links of the record
     units: ''
+  - name: hard scattering
+    value: the one vertex of the lepton line with more than one incoming particle;
+      this implementation's criterion, which the plan does not fix
+    units: ''
+  - name: counted from
+    value: the event record as the generator wrote it; a zero is not a statement that
+      the simulation had no QED radiation from the lepton
+    units: ''
+  - name: emission
+    value: at a lepton-line vertex before the hard scattering
+    units: ''
   values:
   - value: 4886
   - value: 6582
@@ -111,6 +122,17 @@ dependent_variables:
   - name: photon source
     value: a photon among the outgoing particles of a vertex of the lepton line, in
       the parent-daughter links of the record
+    units: ''
+  - name: hard scattering
+    value: the one vertex of the lepton line with more than one incoming particle;
+      this implementation's criterion, which the plan does not fix
+    units: ''
+  - name: counted from
+    value: the event record as the generator wrote it; a zero is not a statement that
+      the simulation had no QED radiation from the lepton
+    units: ''
+  - name: emission
+    value: at a lepton-line vertex before the hard scattering
     units: ''
   values:
   - value: 0.004890029384212591
@@ -131,6 +153,17 @@ dependent_variables:
     value: a photon among the outgoing particles of a vertex of the lepton line, in
       the parent-daughter links of the record
     units: ''
+  - name: hard scattering
+    value: the one vertex of the lepton line with more than one incoming particle;
+      this implementation's criterion, which the plan does not fix
+    units: ''
+  - name: counted from
+    value: the event record as the generator wrote it; a zero is not a statement that
+      the simulation had no QED radiation from the lepton
+    units: ''
+  - name: emission
+    value: at a lepton-line vertex after the hard scattering
+    units: ''
   values:
   - value: 0
   - value: 0
@@ -149,6 +182,17 @@ dependent_variables:
   - name: photon source
     value: a photon among the outgoing particles of a vertex of the lepton line, in
       the parent-daughter links of the record
+    units: ''
+  - name: hard scattering
+    value: the one vertex of the lepton line with more than one incoming particle;
+      this implementation's criterion, which the plan does not fix
+    units: ''
+  - name: counted from
+    value: the event record as the generator wrote it; a zero is not a statement that
+      the simulation had no QED radiation from the lepton
+    units: ''
+  - name: emission
+    value: at a lepton-line vertex after the hard scattering
     units: ''
   values:
   - value: 0.0

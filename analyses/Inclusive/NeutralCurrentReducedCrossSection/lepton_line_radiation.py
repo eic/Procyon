@@ -31,11 +31,20 @@ COUNTS = ("photon_before_hard_scattering", "photon_after_hard_scattering", "x_ab
 PHOTON_SOURCE = (
     "a photon among the outgoing particles of a vertex of the lepton line, in the parent-daughter links of the record"
 )
+HARD_SCATTERING = (
+    "the one vertex of the lepton line with more than one incoming particle;"
+    " this implementation's criterion, which the plan does not fix"
+)
+RECORD = (
+    "the event record as the generator wrote it; a zero is not a statement that the simulation"
+    " had no QED radiation from the lepton"
+)
 X_DEFINITION = "truth level: from the beam electron, the beam proton and the scattered electron of the event record"
+PHOTONS = (("photon source", PHOTON_SOURCE), ("hard scattering", HARD_SCATTERING), ("counted from", RECORD))
 COUNT_QUALIFIERS = {
-    "photon_before_hard_scattering": ("photon source", PHOTON_SOURCE),
-    "photon_after_hard_scattering": ("photon source", PHOTON_SOURCE),
-    "x_above_one": ("x", X_DEFINITION),
+    "photon_before_hard_scattering": (*PHOTONS, ("emission", "at a lepton-line vertex before the hard scattering")),
+    "photon_after_hard_scattering": (*PHOTONS, ("emission", "at a lepton-line vertex after the hard scattering")),
+    "x_above_one": (("x", X_DEFINITION),),
 }
 
 # The units of the entries of the plan's parameters.beam: energies in GeV and angles in rad
@@ -46,14 +55,17 @@ BEAM_UNITS = {"lepton": "", "hadron": "", "lepton_energy": "GeV", "hadron_energy
 def summarise(photons: list[pathlib.Path], kinematics: list[pathlib.Path]) -> dict[str, int | float]:
     """The row of one sample, from its per-file photon flags and the per-file truth-level kinematics.
 
-    The two lists name the files of the sample in the same order, and the arrays of a file pair
-    hold the same events in the same order; a pair whose lengths differ is an error.
+    The two lists name the files of the sample in the same order, each pair under the same file
+    name, and the arrays of a pair hold the same events in the same order; a pair whose names or
+    lengths differ is an error.
     """
     if len(photons) != len(kinematics):
         raise ValueError(f"{len(photons)} files of photon flags and {len(kinematics)} of kinematics")
     events = 0
     counts = dict.fromkeys(COUNTS, 0)
     for photon_path, kinematics_path in zip(photons, kinematics, strict=True):
+        if photon_path.name != kinematics_path.name:
+            raise ValueError(f"{photon_path} and {kinematics_path} are not of the same input file")
         with np.load(photon_path) as flags, np.load(kinematics_path) as arrays:
             before, after, x = flags["photon_before"], flags["photon_after"], arrays["x"]
             if not len(before) == len(after) == len(x):
@@ -104,7 +116,7 @@ def main(argv: list[str] | None = None) -> int:
         count = name.removeprefix("events_").removeprefix("fraction_")
         if count not in COUNT_QUALIFIERS:
             return qualifiers
-        return [*qualifiers, qualifier(*COUNT_QUALIFIERS[count], "")]
+        return [*qualifiers, *(qualifier(name, value, "") for name, value in COUNT_QUALIFIERS[count])]
 
     q2_min = [float(entries[key]["parameters"]["q2_min"]) for key in args.dataset]
     rows = [summarise(photons, kinematics) for photons, kinematics in zip(args.photons, args.kinematics, strict=True)]
