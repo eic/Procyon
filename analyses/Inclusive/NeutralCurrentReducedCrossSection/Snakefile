@@ -1,0 +1,66 @@
+"""Inclusive/NeutralCurrentReducedCrossSection: the targets implemented so far. See README.md."""
+
+include: "../../../workflow/common.smk"
+
+import shlex
+
+from procyon import datasets
+
+# The generator-level datasets of the plan, their manifests, and the files of this sample.
+GENERATOR = [dataset["key"] for dataset in PLAN["datasets"] if dataset["tier"] == "generator"]
+MANIFEST = {key: f"{HERE}/datasets/{key}.yaml" for key in GENERATOR}
+KINEMATICS = {
+    key: [
+        f"{RESULTS}/truth_kinematics/{key}/{entry.name}.npz"
+        for entry in datasets.load_manifest(MANIFEST[key]).sample(SAMPLE)
+    ]
+    for key in GENERATOR
+}
+
+DELIVERABLES = [
+    f"{RESULTS}/truth_event_counts.yaml",
+    f"{RESULTS}/acceptance/T0.1.yaml",
+]
+
+
+rule ci:
+    input:
+        DELIVERABLES,
+
+
+rule full:
+    input:
+        DELIVERABLES,
+
+
+# T0.1, per file: x, Q2 and y of every event of one generator-level file (plan convention 1).
+# The file is copied, verified against its manifest entry, read, and removed again.
+rule truth_kinematics:
+    input:
+        plan=PLAN_FILE,
+        manifest=lambda wildcards: MANIFEST[wildcards.dataset],
+        script=f"{HERE}/truth_kinematics.py",
+    output:
+        f"{RESULTS}/truth_kinematics/{{dataset}}/{{name}}.npz",
+    shell:
+        "python3 {input.script:q} --plan {input.plan:q} --manifest {input.manifest:q}"
+        " --name {wildcards.name:q} --output {output:q}"
+
+
+# T0.1: the deliverable truth_event_counts and the quantity max_fraction_below_threshold.
+rule truth_event_counts:
+    input:
+        plan=PLAN_FILE,
+        script=f"{HERE}/truth_event_counts.py",
+        kinematics=[path for key in GENERATOR for path in KINEMATICS[key]],
+    output:
+        table=f"{RESULTS}/truth_event_counts.yaml",
+        acceptance=f"{RESULTS}/acceptance/T0.1.yaml",
+    params:
+        datasets=" ".join(
+            f"--dataset {shlex.quote(key)} " + " ".join(shlex.quote(path) for path in KINEMATICS[key])
+            for key in GENERATOR
+        ),
+    shell:
+        "python3 {input.script:q} --plan {input.plan:q} {params.datasets}"
+        " --table {output.table:q} --acceptance {output.acceptance:q}"
