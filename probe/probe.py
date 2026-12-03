@@ -11,6 +11,7 @@ EVGEN = "EVGEN/DIS/NC/10x100/minQ2={q}"
 RECO = "RECO/26.07.1/epic_craterlake/DIS/NC/10x100/minQ2={q}"
 THRESHOLDS = (1, 10, 100, 1000)
 N = 5000
+N_EVGEN = 30000
 
 
 def section(title):
@@ -33,7 +34,7 @@ def sh(command):
 
 def listing(path):
     """Return [(size, full path)] of the regular files directly in a remote directory."""
-    code, out = sh(f"xrdfs {SERVER} ls -l {BASE}/{path}")
+    code, out = sh(f"xrdfs {SERVER} ls -l -R {BASE}/{path}")
     files = []
     if code != 0:
         print(f"ls failed for {path}: {out[-400:]}")
@@ -137,7 +138,7 @@ def evgen(path, q):
             print("  branch of interest:", key, attempt(lambda k=key: ak.to_list(tree[k].array(entry_start=n - 1))))
 
     section(f"EVGEN minQ2={q}: particles")
-    stop = min(N, n)
+    stop = min(N_EVGEN, n)
     pid, status = read("particles.pid", 0, stop), read("particles.status", 0, stop)
     comps = {}
     for c in ("m_v1", "m_v2", "m_v3", "m_v4"):
@@ -170,23 +171,58 @@ def evgen(path, q):
         beam_h = [i for i in range(len(p)) if s[i] == 4 and p[i] != 11]
         if not beam_e or not beam_h:
             return None
-        current, photons, steps = beam_e[0] + 1, 0, 0
+        def dot(a, b):
+            return a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]
+        ins = {}
+        for a, b in zip(l1, l2):
+            if a > 0 and b < 0:
+                ins.setdefault(b, []).append(a)                        # vertex -> incoming particles
+        current, photons, steps, hard_q2, photon_vertex = beam_e[0] + 1, 0, 0, np.nan, None
         while s[current - 1] != 1 and current in ends and steps < 50:
-            children = outs.get(ends[current], [])
-            photons += sum(1 for c in children if p[c - 1] == 22)
+            vertex = ends[current]
+            children = outs.get(vertex, [])
+            n_photons = sum(1 for c in children if p[c - 1] == 22)
+            photons += n_photons
+            if n_photons and photon_vertex is None:
+                photon_vertex = ([(int(p[i - 1]), int(s[i - 1])) for i in ins.get(vertex, [])],
+                                 [(int(p[c - 1]), int(s[c - 1])) for c in children])
             leptons = [c for c in children if p[c - 1] == 11]
             if not leptons:
                 return None
+            if s[current - 1] == 21:
+                dq = v[current - 1] - v[leptons[0] - 1]
+                hard_q2 = -dot(dq, dq)
             current, steps = leptons[0], steps + 1
         k, kp, h = v[beam_e[0]], v[current - 1], v[beam_h[0]]
-        def dot(a, b):
-            return a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]
         qv = k - kp
         q2 = -dot(qv, qv)
-        return q2, q2 / (2 * dot(h, qv)), dot(h, qv) / dot(h, k), photons, steps, s[current - 1], dot(k + h, k + h)
+        first = [i for i in range(len(p)) if s[i] == 1 and p[i] == 11][0]
+        examples.append(photon_vertex)
+        return (q2, q2 / (2 * dot(h, qv)), dot(h, qv) / dot(h, k), photons, steps, s[current - 1], dot(k + h, k + h),
+                hard_q2, float(first == current - 1))
 
+    examples = []
     results = [kinematics(event) for event in range(stop)]
     good = np.array([r for r in results if r is not None])
+    hard, final = good[:, 7], good[:, 0]
+    ok = np.isfinite(hard)
+    print(f"hard-vertex Q2 (status-21 electron minus its electron child): found in {int(ok.sum())}/{len(good)} events")
+    print(f"  min hard Q2/threshold {np.nanmin(hard) / q:.8f}; events with hard Q2 below threshold: {int((hard[ok] < q).sum())}")
+    ratio = final[ok] / hard[ok]
+    print(f"  final-lepton Q2 / hard Q2: min {ratio.min():.5f} max {ratio.max():.5f}; "
+          f"differs by >1e-6: {float((abs(ratio - 1) > 1e-6).mean()):.4f}, >1e-3: {float((abs(ratio - 1) > 1e-3).mean()):.4f}, "
+          f">1%: {float((abs(ratio - 1) > 1e-2).mean()):.4f}, >10%: {float((abs(ratio - 1) > 1e-1).mean()):.4f}")
+    print(f"  events with final-lepton Q2 below threshold: {int((final < q).sum())}/{len(good)}; "
+          f"x > 1: {int((good[:, 1] > 1).sum())}; y > 1 or < 0: {int(((good[:, 2] > 1) | (good[:, 2] < 0)).sum())}")
+    print(f"  lineage electron is the first status-1 electron of the record: {float(good[:, 8].mean()):.5f}")
+    by_steps = {}
+    for row in good:
+        by_steps.setdefault(int(row[4]), []).append(abs(row[0] / row[7] - 1) if np.isfinite(row[7]) else np.nan)
+    print("  |final/hard - 1| median by number of lepton-line steps:",
+          {k: float(np.nanmedian(val)) for k, val in sorted(by_steps.items())})
+    shown = [e for e in examples if e is not None][:6]
+    for incoming, outgoing in shown:
+        print(f"  photon vertex: in {incoming} -> out {outgoing}")
     print(f"lepton-line walk: {len(good)}/{stop} events resolved; steps histogram "
           f"{dict(zip(*[x.tolist() for x in np.unique(good[:, 4], return_counts=True)]))}")
     print(f"  Q2 min {good[:, 0].min():.6f} max {good[:, 0].max():.3f}; min Q2/threshold {good[:, 0].min() / q:.6f}")
