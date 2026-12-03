@@ -1,0 +1,45 @@
+# Temporary: checks direct XRootD reading and an Apptainer run of the plan's container.
+name: probe
+
+on:
+  push:
+    branches: [ccr-bda22fee-huikkf]
+    paths: [".github/workflows/probe.yml", "probe/**"]
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/eic/eic_xl@sha256:37e7fb527c8b3421bf2d353f4fc3146b1efb07a3a07ebd01bbced8417d29add3
+
+jobs:
+  xrootd:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL
+      - run: docker pull --quiet "$IMAGE"
+      - run: docker run --rm -v "$PWD:/work" -w /work "$IMAGE" bash -c 'python3 probe/probe.py' 2>&1
+
+  apptainer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL
+      - name: Install Apptainer
+        run: |
+          sudo add-apt-repository -y ppa:apptainer/ppa
+          sudo apt-get update -q
+          sudo apt-get install -y -q apptainer
+          apptainer --version
+      - name: Run the pinned image
+        run: |
+          export APPTAINER_CACHEDIR="$PWD/.apptainer"
+          df -h / | tail -1
+          time apptainer exec --bind "$PWD:/work" --pwd /work "docker://$IMAGE" bash -c 'echo plain; which python3 snakemake xrdcp; python3 -c "import uproot, awkward; print(uproot.__version__)"' || echo "FAILED plain: $?"
+          time apptainer exec --bind "$PWD:/work" --pwd /work "docker://$IMAGE" bash -lc 'echo login; which python3 snakemake xrdcp; python3 -c "import uproot, awkward; print(uproot.__version__)"' || echo "FAILED login: $?"
+          time apptainer run --bind "$PWD:/work" --pwd /work "docker://$IMAGE" bash -c 'echo run; which python3 snakemake xrdcp; python3 -c "import uproot; print(uproot.__version__)"' || echo "FAILED run: $?"
+          apptainer inspect --runscript "docker://$IMAGE" | head -30 || true
+          du -sh .apptainer; df -h / | tail -1
