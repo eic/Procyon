@@ -359,6 +359,21 @@ def locate(manifest: Manifest, entries: tuple[FileEntry, ...], prefix: str | Non
     return {entry.name: f"{url}/{entry.name}" for entry in entries}
 
 
+def verified_url(manifest: Manifest, name: str, prefix: str | None = None) -> str:
+    """The URL of the file ``name`` of a dataset, once the file there has been verified against its entry.
+
+    Raises ``DatasetError`` when the manifest lists no such file or the file differs from its
+    entry (``verify_remote``). What was verified is reported on standard error.
+    """
+    entry = next((item for item in manifest.files if item.name == name), None)
+    if entry is None:
+        raise DatasetError(f"the manifest of {manifest.dataset} lists no file {name}")
+    url = locate(manifest, (entry,), prefix)[name]
+    verified = verify_remote(url, entry)
+    print(f"{name}: {verified} verified against the manifest; reading from {url}", file=sys.stderr)
+    return url
+
+
 def record_rucio(key: str, identifier: str) -> Manifest:
     """Build the manifest of a Rucio dataset from the catalogue as it is now."""
     entries = rucio_listing(identifier)

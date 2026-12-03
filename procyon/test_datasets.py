@@ -186,3 +186,19 @@ def test_files_are_located_by_kind(monkeypatch):
     catalogued = datasets.Manifest("reco", RUCIO, None, entries, kind="rucio", catalogue={})
     datasets.locate(catalogued, entries)
     assert asked == [(RUCIO, ["a.root"])]
+
+
+def test_a_file_is_read_only_once_verified(monkeypatch):
+    entries = (datasets.FileEntry("a.root", 3, "00000001"), datasets.FileEntry("b.root", 4, "00000002"))
+    directory = datasets.Manifest("evgen", "EPIC/EVGEN/a=1", "*.root", entries)
+    verified = []
+    monkeypatch.setattr(datasets, "verify_remote", lambda url, entry: verified.append((url, entry)) or "size")
+    assert datasets.verified_url(directory, "b.root", PREFIX) == PREFIX + "/EVGEN/a=1/b.root"
+    assert verified == [(PREFIX + "/EVGEN/a=1/b.root", entries[1])]
+    with pytest.raises(datasets.DatasetError, match=r"lists no file c\.root"):
+        datasets.verified_url(directory, "c.root", PREFIX)
+    monkeypatch.undo()
+    monkeypatch.setattr(datasets, "remote_size", lambda url: 5)
+    monkeypatch.setattr(datasets, "server_checksum", lambda url: None)
+    with pytest.raises(datasets.DatasetError, match="the storage has 5"):
+        datasets.verified_url(directory, "a.root", PREFIX)

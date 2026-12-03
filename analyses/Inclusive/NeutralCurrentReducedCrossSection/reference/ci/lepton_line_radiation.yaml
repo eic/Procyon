@@ -1,0 +1,239 @@
+independent_variables:
+- header:
+    name: dataset
+    units: ''
+  values:
+  - value: evgen_q2_1
+  - value: evgen_q2_10
+  - value: evgen_q2_100
+  - value: evgen_q2_1000
+- header:
+    name: identifier
+    units: ''
+  values:
+  - value: EPIC/EVGEN/DIS/NC/10x100/minQ2=1
+  - value: EPIC/EVGEN/DIS/NC/10x100/minQ2=10
+  - value: EPIC/EVGEN/DIS/NC/10x100/minQ2=100
+  - value: EPIC/EVGEN/DIS/NC/10x100/minQ2=1000
+dependent_variables:
+- header:
+    name: q2_min
+    units: GeV^2
+  qualifiers:
+  - &id001
+    name: beam lepton
+    value: electron
+    units: ''
+  - &id002
+    name: beam hadron
+    value: proton
+    units: ''
+  - &id003
+    name: beam lepton_energy
+    value: 10.0
+    units: GeV
+  - &id004
+    name: beam hadron_energy
+    value: 100.0
+    units: GeV
+  - &id005
+    name: beam crossing_angle
+    value: 0.025
+    units: rad
+  - &id006
+    name: tier
+    value: generator
+    units: ''
+  values:
+  - value: 1.0
+  - value: 10.0
+  - value: 100.0
+  - value: 1000.0
+- header:
+    name: files
+    units: ''
+  qualifiers:
+  - *id001
+  - *id002
+  - *id003
+  - *id004
+  - *id005
+  - *id006
+  values:
+  - value: 1
+  - value: 1
+  - value: 1
+  - value: 1
+- header:
+    name: events
+    units: ''
+  qualifiers:
+  - *id001
+  - *id002
+  - *id003
+  - *id004
+  - *id005
+  - *id006
+  values:
+  - value: 999176
+  - value: 999993
+  - value: 1000000
+  - value: 1000000
+- header:
+    name: events_photon_before_hard_scattering
+    units: ''
+  qualifiers:
+  - *id001
+  - *id002
+  - *id003
+  - *id004
+  - *id005
+  - *id006
+  - name: photon source
+    value: a photon among the outgoing particles of a vertex of the lepton line, in
+      the parent-daughter links of the record
+    units: ''
+  - name: hard scattering
+    value: the one vertex of the lepton line with more than one incoming particle;
+      this implementation's criterion, which the plan does not fix
+    units: ''
+  - name: counted from
+    value: the event record as the generator wrote it; a zero is not a statement that
+      the simulation had no QED radiation from the lepton
+    units: ''
+  - name: emission
+    value: at a lepton-line vertex before the hard scattering
+    units: ''
+  values:
+  - value: 4886
+  - value: 6582
+  - value: 9537
+  - value: 10492
+- header:
+    name: fraction_photon_before_hard_scattering
+    units: ''
+  qualifiers:
+  - *id001
+  - *id002
+  - *id003
+  - *id004
+  - *id005
+  - *id006
+  - name: photon source
+    value: a photon among the outgoing particles of a vertex of the lepton line, in
+      the parent-daughter links of the record
+    units: ''
+  - name: hard scattering
+    value: the one vertex of the lepton line with more than one incoming particle;
+      this implementation's criterion, which the plan does not fix
+    units: ''
+  - name: counted from
+    value: the event record as the generator wrote it; a zero is not a statement that
+      the simulation had no QED radiation from the lepton
+    units: ''
+  - name: emission
+    value: at a lepton-line vertex before the hard scattering
+    units: ''
+  values:
+  - value: 0.004890029384212591
+  - value: 0.006582046074322521
+  - value: 0.009537
+  - value: 0.010492
+- header:
+    name: events_photon_after_hard_scattering
+    units: ''
+  qualifiers:
+  - *id001
+  - *id002
+  - *id003
+  - *id004
+  - *id005
+  - *id006
+  - name: photon source
+    value: a photon among the outgoing particles of a vertex of the lepton line, in
+      the parent-daughter links of the record
+    units: ''
+  - name: hard scattering
+    value: the one vertex of the lepton line with more than one incoming particle;
+      this implementation's criterion, which the plan does not fix
+    units: ''
+  - name: counted from
+    value: the event record as the generator wrote it; a zero is not a statement that
+      the simulation had no QED radiation from the lepton
+    units: ''
+  - name: emission
+    value: at a lepton-line vertex after the hard scattering
+    units: ''
+  values:
+  - value: 0
+  - value: 0
+  - value: 0
+  - value: 0
+- header:
+    name: fraction_photon_after_hard_scattering
+    units: ''
+  qualifiers:
+  - *id001
+  - *id002
+  - *id003
+  - *id004
+  - *id005
+  - *id006
+  - name: photon source
+    value: a photon among the outgoing particles of a vertex of the lepton line, in
+      the parent-daughter links of the record
+    units: ''
+  - name: hard scattering
+    value: the one vertex of the lepton line with more than one incoming particle;
+      this implementation's criterion, which the plan does not fix
+    units: ''
+  - name: counted from
+    value: the event record as the generator wrote it; a zero is not a statement that
+      the simulation had no QED radiation from the lepton
+    units: ''
+  - name: emission
+    value: at a lepton-line vertex after the hard scattering
+    units: ''
+  values:
+  - value: 0.0
+  - value: 0.0
+  - value: 0.0
+  - value: 0.0
+- header:
+    name: events_x_above_one
+    units: ''
+  qualifiers:
+  - *id001
+  - *id002
+  - *id003
+  - *id004
+  - *id005
+  - *id006
+  - name: x
+    value: 'truth level: from the beam electron, the beam proton and the scattered
+      electron of the event record'
+    units: ''
+  values:
+  - value: 2570
+  - value: 0
+  - value: 0
+  - value: 0
+- header:
+    name: fraction_x_above_one
+    units: ''
+  qualifiers:
+  - *id001
+  - *id002
+  - *id003
+  - *id004
+  - *id005
+  - *id006
+  - name: x
+    value: 'truth level: from the beam electron, the beam proton and the scattered
+      electron of the event record'
+    units: ''
+  values:
+  - value: 0.00257211942640736
+  - value: 0.0
+  - value: 0.0
+  - value: 0.0

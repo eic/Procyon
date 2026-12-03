@@ -9,16 +9,13 @@ parent-daughter links. The output is an ``.npz`` file with the arrays ``Q2`` (Ge
 
 from __future__ import annotations
 
-import argparse
-import pathlib
 import sys
 
 import numpy as np
-import yaml
+from per_file import per_file_main
 
-from procyon import datasets, hepmc3
+from procyon import hepmc3
 from procyon.kinematics import inclusive_invariants
-from procyon.pdg import PDG_ID
 
 
 def kinematics_of_file(path: str, lepton_pid: int, hadron_pid: int) -> dict[str, np.ndarray]:
@@ -31,31 +28,8 @@ def kinematics_of_file(path: str, lepton_pid: int, hadron_pid: int) -> dict[str,
                 lepton_in=line.beam_lepton, lepton_out=line.scattered_lepton, hadron_in=line.beam_hadron
             )
         )
-    if not chunks:
-        raise ValueError(f"{path} holds no events")
-    return {field: np.concatenate([getattr(chunk, field) for chunk in chunks]) for field in ("Q2", "x", "y")}
-
-
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--plan", type=pathlib.Path, required=True, help="the plan's analysis.yaml")
-    parser.add_argument("--manifest", type=pathlib.Path, required=True, help="the manifest of the dataset")
-    parser.add_argument("--name", required=True, help="the name of the file in the manifest")
-    parser.add_argument("--output", type=pathlib.Path, required=True)
-    args = parser.parse_args(argv)
-
-    beam = yaml.safe_load(args.plan.read_text(encoding="utf-8"))["parameters"]["beam"]
-    manifest = datasets.load_manifest(args.manifest)
-    entry = next(item for item in manifest.files if item.name == args.name)
-    url = datasets.directory_url(datasets.storage_prefix(), manifest.identifier)
-    location = f"{url}/{entry.name}"
-    verified = datasets.verify_remote(location, entry)
-    print(f"{entry.name}: {verified} verified against the manifest; reading from {url}", file=sys.stderr)
-    arrays = kinematics_of_file(location, PDG_ID[beam["lepton"]], PDG_ID[beam["hadron"]])
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    np.savez(args.output, **arrays)
-    return 0
+    return hepmc3.concatenate(chunks, path)
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(per_file_main(__doc__.splitlines()[0], kinematics_of_file))
