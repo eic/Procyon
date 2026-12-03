@@ -24,9 +24,9 @@ def save(directory: pathlib.Path, name: str, before: list[bool], after: list[boo
 
 PLAN = {
     "datasets": [
-        {"key": "low", "tier": "generator", "parameters": {"q2_min": 1}},
-        {"key": "high", "tier": "generator", "parameters": {"q2_min": 10}},
-        {"key": "reco", "tier": "simulation", "parameters": {"q2_min": 1}},
+        {"key": "low", "tier": "generator", "identifier": "EVGEN/low", "parameters": {"q2_min": 1}},
+        {"key": "high", "tier": "generator", "identifier": "EVGEN/high", "parameters": {"q2_min": 10}},
+        {"key": "reco", "tier": "simulation", "identifier": "RECO/low", "parameters": {"q2_min": 1}},
     ],
     "parameters": {"beam": {"lepton": "electron", "lepton_energy": 5.0, "crossing_angle": 0.025}},
 }
@@ -51,26 +51,38 @@ def test_rows_combine_the_files_of_a_sample(tmp_path):
     assert lepton_line_radiation.main([*arguments, "--table", str(table)]) == 0
 
     document = yaml.safe_load(table.read_text(encoding="utf-8"))
-    assert [v["value"] for v in document["independent_variables"][0]["values"]] == ["low", "high"]
+    assert [[v["value"] for v in c["values"]] for c in document["independent_variables"]] == [
+        ["low", "high"], ["EVGEN/low", "EVGEN/high"],
+    ]
     columns = {c["header"]["name"]: ([v["value"] for v in c["values"]], c["header"]["units"])
                for c in document["dependent_variables"]}
     assert columns == {
         "q2_min": ([1.0, 10.0], "GeV^2"),
+        "files": ([2, 1], ""),
         "events": ([4, 2], ""),
         "events_photon_before_hard_scattering": ([1, 0], ""),
         "fraction_photon_before_hard_scattering": ([0.25, 0.0], ""),
         "events_photon_after_hard_scattering": ([2, 0], ""),
         "fraction_photon_after_hard_scattering": ([0.5, 0.0], ""),
-        "events_truth_x_above_one": ([1, 0], ""),
-        "fraction_truth_x_above_one": ([0.25, 0.0], ""),
+        "events_x_above_one": ([1, 0], ""),
+        "fraction_x_above_one": ([0.25, 0.0], ""),
     }
+    common = [
+        {"name": "beam lepton", "value": "electron", "units": ""},
+        {"name": "beam lepton_energy", "value": 5.0, "units": "GeV"},
+        {"name": "beam crossing_angle", "value": 0.025, "units": "rad"},
+        {"name": "tier", "value": "generator", "units": ""},
+    ]
     for variable in document["dependent_variables"]:
-        assert variable["qualifiers"] == [
-            {"name": "beam lepton", "value": "electron", "units": ""},
-            {"name": "beam lepton_energy", "value": 5.0, "units": "GeV"},
-            {"name": "beam crossing_angle", "value": 0.025, "units": "rad"},
-            {"name": "tier", "value": "generator", "units": ""},
-        ]
+        name, extra = variable["header"]["name"], variable["qualifiers"][len(common):]
+        assert variable["qualifiers"][: len(common)] == common
+        if "photon" in name:
+            assert [q["name"] for q in extra] == ["photon source"]
+            assert "vertex of the lepton line" in extra[0]["value"]
+        elif "x_above_one" in name:
+            assert [q["name"] for q in extra] == ["x"] and extra[0]["value"].startswith("truth level")
+        else:
+            assert extra == []
 
 
 def test_datasets_of_several_tiers_are_an_error(tmp_path):

@@ -7,6 +7,14 @@ independent_variables:
   - value: evgen_q2_10
   - value: evgen_q2_100
   - value: evgen_q2_1000
+- header:
+    name: identifier
+    units: ''
+  values:
+  - value: EPIC/EVGEN/DIS/NC/10x100/minQ2=1
+  - value: EPIC/EVGEN/DIS/NC/10x100/minQ2=10
+  - value: EPIC/EVGEN/DIS/NC/10x100/minQ2=100
+  - value: EPIC/EVGEN/DIS/NC/10x100/minQ2=1000
 dependent_variables:
 - header:
     name: q2_min
@@ -42,6 +50,21 @@ dependent_variables:
   - value: 100.0
   - value: 1000.0
 - header:
+    name: files
+    units: ''
+  qualifiers:
+  - *id001
+  - *id002
+  - *id003
+  - *id004
+  - *id005
+  - *id006
+  values:
+  - value: 1
+  - value: 1
+  - value: 1
+  - value: 1
+- header:
     name: events
     units: ''
   qualifiers:
@@ -66,6 +89,10 @@ dependent_variables:
   - *id004
   - *id005
   - *id006
+  - name: photon source
+    value: a photon among the outgoing particles of a vertex of the lepton line, in
+      the parent-daughter links of the record
+    units: ''
   values:
   - value: 4886
   - value: 6582
@@ -81,6 +108,10 @@ dependent_variables:
   - *id004
   - *id005
   - *id006
+  - name: photon source
+    value: a photon among the outgoing particles of a vertex of the lepton line, in
+      the parent-daughter links of the record
+    units: ''
   values:
   - value: 0.004890029384212591
   - value: 0.006582046074322521
@@ -96,6 +127,10 @@ dependent_variables:
   - *id004
   - *id005
   - *id006
+  - name: photon source
+    value: a photon among the outgoing particles of a vertex of the lepton line, in
+      the parent-daughter links of the record
+    units: ''
   values:
   - value: 0
   - value: 0
@@ -111,13 +146,17 @@ dependent_variables:
   - *id004
   - *id005
   - *id006
+  - name: photon source
+    value: a photon among the outgoing particles of a vertex of the lepton line, in
+      the parent-daughter links of the record
+    units: ''
   values:
   - value: 0.0
   - value: 0.0
   - value: 0.0
   - value: 0.0
 - header:
-    name: events_truth_x_above_one
+    name: events_x_above_one
     units: ''
   qualifiers:
   - *id001
@@ -126,13 +165,17 @@ dependent_variables:
   - *id004
   - *id005
   - *id006
+  - name: x
+    value: 'truth level: from the beam electron, the beam proton and the scattered
+      electron of the event record'
+    units: ''
   values:
   - value: 2570
   - value: 0
   - value: 0
   - value: 0
 - header:
-    name: fraction_truth_x_above_one
+    name: fraction_x_above_one
     units: ''
   qualifiers:
   - *id001
@@ -141,6 +184,10 @@ dependent_variables:
   - *id004
   - *id005
   - *id006
+  - name: x
+    value: 'truth level: from the beam electron, the beam proton and the scattered
+      electron of the event record'
+    units: ''
   values:
   - value: 0.00257211942640736
   - value: 0.0

@@ -13,6 +13,13 @@ NAMES = {key: [entry.name for entry in datasets.load_manifest(MANIFEST[key]).sam
 KINEMATICS = {key: [f"{RESULTS}/truth_kinematics/{key}/{name}.npz" for name in NAMES[key]] for key in GENERATOR}
 PHOTONS = {key: [f"{RESULTS}/lepton_line_photons/{key}/{name}.npz" for name in NAMES[key]] for key in GENERATOR}
 
+# The modules of the shared library each command imports, directly or through another, so that a
+# change to one is a declared reason to rebuild what it computed; and the project configuration,
+# whose [storage] section names where the per-file rules read their input.
+LIBRARY = {name: f"procyon/{name}.py" for name in ("__init__", "datasets", "hepmc3", "kinematics", "pdg", "tables")}
+PER_FILE = [LIBRARY[name] for name in ("__init__", "datasets", "pdg", "hepmc3")] + ["procyon.toml"]
+TABLES = [LIBRARY[name] for name in ("__init__", "tables")]
+
 DELIVERABLES = [
     f"{RESULTS}/truth_event_counts.yaml",
     f"{RESULTS}/acceptance/T0.1.yaml",
@@ -38,6 +45,7 @@ rule truth_kinematics:
         manifest=lambda wildcards: MANIFEST[wildcards.dataset],
         script=f"{HERE}/truth_kinematics.py",
         driver=f"{HERE}/per_file.py",
+        library=[*PER_FILE, LIBRARY["kinematics"]],
     output:
         f"{RESULTS}/truth_kinematics/{{dataset}}/{{name}}.npz",
     log:
@@ -52,6 +60,7 @@ rule truth_event_counts:
     input:
         plan=PLAN_FILE,
         script=f"{HERE}/truth_event_counts.py",
+        library=TABLES,
         kinematics=[path for key in GENERATOR for path in KINEMATICS[key]],
     output:
         table=f"{RESULTS}/truth_event_counts.yaml",
@@ -76,6 +85,7 @@ rule lepton_line_photons:
         manifest=lambda wildcards: MANIFEST[wildcards.dataset],
         script=f"{HERE}/lepton_line_photons.py",
         driver=f"{HERE}/per_file.py",
+        library=PER_FILE,
     output:
         f"{RESULTS}/lepton_line_photons/{{dataset}}/{{name}}.npz",
     log:
@@ -91,6 +101,7 @@ rule lepton_line_radiation:
     input:
         plan=PLAN_FILE,
         script=f"{HERE}/lepton_line_radiation.py",
+        library=TABLES,
         photons=[path for key in GENERATOR for path in PHOTONS[key]],
         kinematics=[path for key in GENERATOR for path in KINEMATICS[key]],
     output:

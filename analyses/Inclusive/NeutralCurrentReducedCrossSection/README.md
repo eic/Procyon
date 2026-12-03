@@ -69,14 +69,19 @@ refers to, and `events_below_q2_min`, the numerator of the fraction.
    deliverable `lepton_line_radiation`.
 
 The vertices of the lepton line are the end vertices of its electrons, from the beam electron to
-the scattered electron. The hard scattering is the vertex of the line at which a particle from
-the hadron side enters as well: the one vertex of the line with more than one incoming particle.
-In the Pythia 8 records of these samples (C. Bierlich et al., *A comprehensive guide to the
-physics and usage of PYTHIA 8.3*, SciPost Phys. Codebases 8 (2022), arXiv:2203.11601; the files
-do not record the generator version) that is the vertex where the electron and the parton of the
-hard process meet. The definition uses only the parent–daughter links of the HepMC3 record
-(A. Buckley et al., Comput. Phys. Commun. 260 (2021) 107310, arXiv:1912.08005), not the
-generator's own status codes for its shower history. A photon is emitted from the lepton line where a photon is among the
+the scattered electron.
+
+**The plan does not define how the hard scattering is identified in the event record**; T0.2
+says only "before and after the hard scattering". The criterion here is this implementation's
+choice, and awaits a human decision in the plan: the hard scattering is the vertex of the line at
+which a particle from the hadron side enters as well, the one vertex of the line with more than
+one incoming particle. It uses only the parent–daughter links of the HepMC3 record (A. Buckley
+et al., Comput. Phys. Commun. 260 (2021) 107310, arXiv:1912.08005), as convention 1 does for the
+lepton line, and none of the generator's own status codes. In the Pythia 8 records of these
+samples (C. Bierlich et al., *A comprehensive guide to the physics and usage of PYTHIA 8.3*,
+SciPost Phys. Codebases 8 (2022), arXiv:2203.11601; the files do not record the generator
+version) that vertex is expected to be the one where the electron and the parton of the hard
+process meet; the code checks only that the vertex is unique, not that correspondence. A photon is emitted from the lepton line where a photon is among the
 particles leaving one of its vertices; the emission is before the hard scattering if that vertex
 precedes the hard scattering along the line, and after it if it follows. Photons radiated by
 anything else, and the descendants of a radiated photon, are not counted. An event whose line
@@ -93,13 +98,16 @@ A zero in the columns of emission after the hard scattering means that the recor
 photon leaving a vertex of the lepton line after the hard-scattering vertex, in the
 parent–daughter links of the record. The count documents the event record as the generator wrote
 it; it is not a statement that final-state QED radiation was absent from the simulation, which a
-generator may have recorded in another form or not at all.
+generator may have recorded in another form or not at all. The table's photon columns carry the
+same statement as a qualifier.
 
-The table also carries `q2_min`, the generator-level Q² threshold of each sample, read from the
-plan. The x columns are named `truth_x_above_one`, for the truth-level x of convention 1. Every
-dependent column carries HEPData qualifiers that say what the numbers are: the beams of the plan
-(`parameters.beam`, energies in GeV and the crossing angle in rad, as the project conventions
-state them) and the tier of the samples (`generator`).
+Besides the columns the plan asks for, the table carries, read from the plan, each sample's
+`identifier` and `q2_min`, the generator-level Q² threshold, and the number of `files` combined in
+the row: the CI sample reads one file per dataset, so its `events` are not the size of the
+dataset. Every dependent column carries HEPData qualifiers that say what the numbers are: the
+beams of the plan (`parameters.beam`; energies in GeV, the crossing angle in rad) and the tier of
+the samples (`generator`). The photon columns are also qualified by the photons they count, and
+the `x_above_one` columns by their x, the truth-level x of `truth_kinematics`.
 
 ## Datasets
 

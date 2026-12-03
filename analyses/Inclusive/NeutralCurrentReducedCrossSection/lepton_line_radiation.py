@@ -1,13 +1,17 @@
 """The deliverable ``lepton_line_radiation``: how much of each generator-level sample radiates from the lepton line.
 
-For each sample: its generator-level Q² threshold ``q2_min``; the number of events; the number
-and the fraction of events in which a photon is emitted from the lepton line before the hard
-scattering, and likewise after it; and the number and the fraction of events whose truth-level x
-(convention 1) exceeds one. An event can radiate both before and after, and then counts in both.
-Events are counted unweighted, every event of every file read, with nothing selected; an x that is
-not finite stops the computation. Every dependent column is qualified by the beams of the plan
-(``parameters.beam``, in the units of the project conventions) and by the tier of the samples, so
-that the table can be read without the note.
+For each sample: its identifier and generator-level Q² threshold ``q2_min`` from the plan; the
+number of files and of events read; the number and the fraction of events in which a photon is
+emitted from the lepton line before the hard scattering, and likewise after it; and the number
+and the fraction of events whose x exceeds one. The x is the truth-level x that
+``truth_kinematics`` writes: x = Q²/(2 P·q), from the beam electron, the beam proton and the bare
+scattered electron of the event record, reached through its parent-daughter links. An event can
+radiate both before and after, and then counts in both. Events are counted unweighted, every
+event of every file read, with nothing selected; an x that is not finite stops the computation.
+
+So that the table can be read without the note, every dependent column is qualified by the beams
+of the plan (``parameters.beam``; energies in GeV, the crossing angle in rad) and by the tier of
+the samples; the photon columns also by which photons they count, and the x columns by which x.
 """
 
 from __future__ import annotations
@@ -21,10 +25,21 @@ import yaml
 
 from procyon.tables import column, qualifier, write_table
 
-COUNTS = ("photon_before_hard_scattering", "photon_after_hard_scattering", "truth_x_above_one")
+COUNTS = ("photon_before_hard_scattering", "photon_after_hard_scattering", "x_above_one")
+
+# What the columns of each count are, as a qualifier: which photons, and which x.
+PHOTON_SOURCE = (
+    "a photon among the outgoing particles of a vertex of the lepton line, in the parent-daughter links of the record"
+)
+X_DEFINITION = "truth level: from the beam electron, the beam proton and the scattered electron of the event record"
+COUNT_QUALIFIERS = {
+    "photon_before_hard_scattering": ("photon source", PHOTON_SOURCE),
+    "photon_after_hard_scattering": ("photon source", PHOTON_SOURCE),
+    "x_above_one": ("x", X_DEFINITION),
+}
 
 # The units of the entries of the plan's parameters.beam: energies in GeV and angles in rad
-# (project conventions, "Units"); the species are names.
+# (ProcyonAnalyses CONVENTIONS.md, "Units"); the species are names.
 BEAM_UNITS = {"lepton": "", "hadron": "", "lepton_energy": "GeV", "hadron_energy": "GeV", "crossing_angle": "rad"}
 
 
@@ -48,10 +63,10 @@ def summarise(photons: list[pathlib.Path], kinematics: list[pathlib.Path]) -> di
             events += len(x)
             counts["photon_before_hard_scattering"] += int(np.count_nonzero(before))
             counts["photon_after_hard_scattering"] += int(np.count_nonzero(after))
-            counts["truth_x_above_one"] += int(np.count_nonzero(x > 1.0))
+            counts["x_above_one"] += int(np.count_nonzero(x > 1.0))
     if events == 0:
         raise ValueError("a sample without events has no fractions")
-    row: dict[str, int | float] = {"events": events}
+    row: dict[str, int | float] = {"files": len(photons), "events": events}
     for name in COUNTS:
         row[f"events_{name}"] = counts[name]
         row[f"fraction_{name}"] = counts[name] / events
@@ -85,14 +100,23 @@ def main(argv: list[str] | None = None) -> int:
         qualifier("tier", tiers.pop(), ""),
     ]
 
+    def qualifiers_of(name: str) -> list[dict]:
+        count = name.removeprefix("events_").removeprefix("fraction_")
+        if count not in COUNT_QUALIFIERS:
+            return qualifiers
+        return [*qualifiers, qualifier(*COUNT_QUALIFIERS[count], "")]
+
     q2_min = [float(entries[key]["parameters"]["q2_min"]) for key in args.dataset]
     rows = [summarise(photons, kinematics) for photons, kinematics in zip(args.photons, args.kinematics, strict=True)]
     write_table(
         args.table,
-        independent=[column("dataset", "", args.dataset)],
+        independent=[
+            column("dataset", "", args.dataset),
+            column("identifier", "", [entries[key]["identifier"] for key in args.dataset]),
+        ],
         dependent=[
             column("q2_min", "GeV^2", q2_min, qualifiers),
-            *(column(name, "", [row[name] for row in rows], qualifiers) for name in rows[0]),
+            *(column(name, "", [row[name] for row in rows], qualifiers_of(name)) for name in rows[0]),
         ],
     )
     return 0
