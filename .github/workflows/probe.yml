@@ -1,0 +1,57 @@
+# Temporary: the run entry point under Apptainer and Podman, and the Rucio paths of the library.
+name: probe
+
+on:
+  push:
+    branches: [ccr-bda22fee-huikkf]
+    paths: [".github/workflows/probe.yml", "probe/**"]
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/eic/eic_xl@sha256:37e7fb527c8b3421bf2d353f4fc3146b1efb07a3a07ebd01bbced8417d29add3
+  ANALYSIS: Inclusive/NeutralCurrentReducedCrossSection
+
+jobs:
+  rucio:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m pip install -q pyyaml && python3 scripts/fetch_plans.py
+      - run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL
+      - run: docker pull --quiet "$IMAGE"
+      - run: >
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:$PWD" -w "$PWD" "$IMAGE"
+          bash -c 'bash probe/rucio.sh 2>&1 | grep -v -i "password\|secret"'
+
+  podman:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m pip install -q pyyaml
+      - run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL
+      - run: podman --version && time python3 scripts/run_analysis.py "$ANALYSIS" --runtime podman
+      - if: always()
+        run: ls -ln results/$ANALYSIS/ci | head; df -h / | tail -1
+
+  apptainer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m pip install -q pyyaml
+      - run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL
+      - name: Install Apptainer
+        run: |
+          sudo add-apt-repository -y ppa:apptainer/ppa > /dev/null
+          sudo apt-get update -q > /dev/null
+          sudo apt-get install -y -q apptainer squashfuse fuse2fs > /dev/null
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: >
+          PROCYON_APPTAINER_CACHEDIR="$PWD/.apptainer" python3 scripts/run_analysis.py "$ANALYSIS" 2>&1
+          | grep -v "Copying blob\|Copying config\|Writing manifest\|Getting image"
+      - if: always()
+        run: ls -ln results/$ANALYSIS/ci | head; df -h / | tail -1
