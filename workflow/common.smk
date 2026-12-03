@@ -20,6 +20,11 @@ and from then on has:
     HERE        the analysis directory, as a path from the repository root
     PROJECT     procyon.toml, parsed
 
+It also declares the plan's container, by digest, as the container of every rule. Snakemake uses
+that only when it runs from the host (scripts/run_analysis.py with --profile or the Slurm
+options); a run that is already inside the container ignores it. A rule body is a `shell:`
+command, never `run:` or `script:`, which Snakemake would execute outside the container.
+
 The shared library `procyon` is importable from the Snakefile, from scripts and from rules. Nothing
 here contains analysis logic.
 """
@@ -60,6 +65,8 @@ with open(PLAN_FILE, encoding="utf-8") as _stream:
     PLAN = yaml.safe_load(_stream)
 if PLAN.get("id") != ANALYSIS:
     raise WorkflowError(f"{PLAN_FILE} has id {PLAN.get('id')!r}, not {ANALYSIS!r}")
+
+container: "docker://{image}@{digest}".format(**PLAN["environment"]["container"])
 
 RESULTS = f"results/{ANALYSIS}/{SAMPLE}"
 HERE = f"analyses/{ANALYSIS}"

@@ -52,7 +52,9 @@ def repository(tmp_path: pathlib.Path) -> pathlib.Path:
 def write_plan(repository: pathlib.Path, directory: str, identifier: str = ANALYSIS) -> None:
     plan = repository / "plans" / directory / ANALYSIS / "analysis.yaml"
     plan.parent.mkdir(parents=True)
-    plan.write_text(yaml.safe_dump({"id": identifier, "parameters": {"bins": 5}}), encoding="utf-8")
+    container = {"image": "registry.example.org/image", "digest": "sha256:" + "0" * 64}
+    document = {"id": identifier, "parameters": {"bins": 5}, "environment": {"container": container}}
+    plan.write_text(yaml.safe_dump(document), encoding="utf-8")
 
 
 def snakemake(repository: pathlib.Path, *args: str) -> subprocess.CompletedProcess:

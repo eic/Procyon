@@ -18,18 +18,30 @@ the review rubrics hold a pull request to.
 
 ## The workflow
 
-Every analysis is a Snakemake workflow of its own, run from the repository root inside the
-container its plan pins:
+Every analysis is a Snakemake workflow of its own, run in the container its plan pins by
+[`scripts/run_analysis.py`](../scripts/run_analysis.py), from the repository root:
 
 ```bash
-snakemake --snakefile analyses/<Area>/<AnalysisName>/Snakefile --config sample=ci --cores 4 ci
+python3 scripts/run_analysis.py <Area>/<AnalysisName>                      # the CI sample, checked against reference/ci/
+python3 scripts/run_analysis.py <Area>/<AnalysisName> --update-reference   # … replacing reference/ci/ instead
+python3 scripts/run_analysis.py <Area>/<AnalysisName> --sample full        # the complete datasets
 ```
+
+It fetches the pinned plans, starts the container with Apptainer, Docker or Podman (or, with
+`--runtime none`, runs where it is: inside `eic-shell`), runs the target, and checks the tables.
+CI runs the same command. On a cluster, `--slurm-account` and `--slurm-partition` submit the jobs
+of the full sample through Slurm; `--help` describes that mode, which has not yet been run on a
+cluster.
 
 - It has two target rules, `ci` and `full`. `ci` builds every implemented deliverable from the
   CI sample; `full` builds them from the complete datasets.
 - [`workflow/common.smk`](../workflow/common.smk) provides `PLAN`, `PLAN_FILE`, `SAMPLE` and
   `RESULTS`. The plan is the configuration: bin edges, cuts, thresholds, assumed uncertainties,
   dataset identifiers and the container digest are read from `PLAN`, never transcribed.
+- The body of a rule is a `shell:` command, never `run:` or `script:`: only a shell command runs
+  in the container when Snakemake itself runs on a cluster's login node.
+- Inputs are read where they are, over XRootD (`uproot.open("root://…")`). A workflow copies no
+  input file, and a job needs no scratch space for inputs.
 - Analyses never import from one another. What two analyses share moves to `procyon/`.
 
 ## Outputs
@@ -50,13 +62,9 @@ physics, so the `.yaml` files carry the whole result.
 ## Reference tables
 
 `reference/ci/` is a copy of every `.yaml` file below `results/<Area>/<AnalysisName>/ci/`. The
-author commits it; CI rebuilds the `ci` target and compares, so the committed tables are what the
-code at that commit computes and their diff is what a pull request changes:
-
-```bash
-python3 scripts/compare_tables.py --reference analyses/<Area>/<AnalysisName>/reference/ci \
-                                  --produced results/<Area>/<AnalysisName>/ci
-```
+author writes it with `scripts/run_analysis.py --update-reference` and commits it; CI rebuilds the
+`ci` target and compares (`scripts/compare_tables.py`), so the committed tables are what the code
+at that commit computes and their diff is what a pull request changes.
 
 `reference/full/` is never written by an author. After a merge the trusted pipeline runs `full`,
 commits the tables there, and evaluates the plan's acceptance criteria on them:
@@ -72,6 +80,9 @@ A target is discharged when its criteria pass there, not when its code merges.
 
 For every dataset key the plan lists, `datasets/` holds a manifest that names the plan's
 identifier verbatim, lists every file with its size and checksum, and marks the files that form
-the CI sample. The workflow reads its inputs from the manifest and verifies them, so that a
-dataset that changed under its identifier stops the workflow instead of changing the result. The
-CI sample is a fixed list of files chosen for size, never for content.
+the CI sample. The workflow takes its inputs from the manifest and verifies each file on the
+storage before reading it (`procyon.datasets.verify_remote`), so that a dataset that changed
+under its identifier stops the workflow instead of changing the result. The size is verified
+always, the checksum where the storage reports one;
+`python3 -m procyon.datasets check --manifest <file> --checksums` reads every file and recomputes
+the checksums. The CI sample is a fixed list of files chosen for size, never for content.

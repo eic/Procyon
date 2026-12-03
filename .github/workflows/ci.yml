@@ -106,22 +106,11 @@ jobs:
         run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL
       - name: Pull the pinned container
         run: docker pull --quiet "${{ matrix.image }}"
-      - name: Run the ci target in the container
-        run: >
-          docker run --rm -v "$PWD:/work" -w /work "${{ matrix.image }}" bash -c
-          'snakemake --snakefile "analyses/${{ matrix.analysis }}/Snakefile"
-          --config sample=ci plans=plans --cores "$(nproc)" ci'
-      - name: Compare the tables with reference/ci
-        run: >
-          python3 scripts/compare_tables.py
-          --reference "analyses/${{ matrix.analysis }}/reference/ci"
-          --produced "results/${{ matrix.analysis }}/ci"
-      - name: Acceptance quantities are emitted
-        run: |
-          if [ -d "results/${{ matrix.analysis }}/ci/acceptance" ]; then
-            python3 scripts/check_acceptance.py --plan "${{ matrix.plan }}" \
-              --values "results/${{ matrix.analysis }}/ci/acceptance" --presence-only | tee -a "$GITHUB_STEP_SUMMARY"
-          fi
+      # The same command an agent or an operator runs; it also compares the tables with
+      # reference/ci and checks that the acceptance quantities are emitted.
+      - name: Run the ci target in the container and check its tables
+        run: python3 scripts/run_analysis.py "${{ matrix.analysis }}" --runtime docker | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash -o pipefail {0}
       - name: Keep the produced tables
         if: always()
         uses: actions/upload-artifact@v4

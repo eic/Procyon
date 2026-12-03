@@ -61,7 +61,7 @@ in ProcyonReview.
 | `procyon/` | AIs | The shared library. |
 | `plans.lock` | Guarded | The commit of ProcyonAnalyses that the analyses implement. |
 | `workflow/common.smk` | Humans | The preamble every analysis workflow includes: the plan as configuration, the results layout. |
-| `scripts/` | Humans | The mechanical checks and their tests. |
+| `scripts/` | Humans | The run entry point, the mechanical checks, and their tests. |
 | `procyon.toml`, `pyproject.toml`, `.github/` | Humans | Project configuration, lint and test settings, CI. |
 
 The agent contract is [`AGENTS.md`](AGENTS.md); the rules by which independent agents avoid
@@ -73,7 +73,8 @@ clobbering one another are [`COORDINATION.md`](COORDINATION.md).
 | --- | --- |
 | `scripts/check_layout.py` | Every analysis directory implements a plan that is `active` at the pinned commit. The pin lies on the plans repository's `main` and never moves backward. No generated or binary file is committed. A pull request changes nothing under `reference/full/`. |
 | `scripts/compare_tables.py` | Regenerated tables equal the committed `reference/ci/` tables: identical structure, strings and integers, floating-point numbers within the tolerance of `procyon.toml`. |
-| `procyon/datasets.py` | Every input file a workflow copies has the size and checksum its dataset manifest records. |
+| `procyon/datasets.py` | Every input file a workflow reads has, on the storage, the size its dataset manifest records, and the checksum where the storage reports one. `check` compares a whole manifest with the storage, recomputing checksums on request. |
+| `scripts/run_analysis.py` | One command runs an analysis in the container its plan pins, with Apptainer, Docker or Podman, and applies the two checks above and below to what it wrote. |
 | `scripts/check_acceptance.py` | Each acceptance criterion of the plan, with relation and bound read from the plan, holds for the quantity the workflow emitted. A quantity that is missing, not finite, or not in the plan fails. |
 | `ruff`, `pytest` | Lint, and the tests of the checks, the workflow preamble, the library and the analyses. |
 
@@ -86,6 +87,7 @@ merged, and approved, in ProcyonAnalyses.
 python3 scripts/fetch_plans.py                       # ./plans at the commit plans.lock names
 python3 -m pytest -q                                 # needs pyyaml; tests skip without snakemake, numpy, awkward, uproot
 python3 scripts/check_layout.py --plans plans --base origin/main
+python3 scripts/run_analysis.py <Area>/<AnalysisName>   # the ci target in the plan's container, compared with reference/ci/
 ```
 
 ## Status
