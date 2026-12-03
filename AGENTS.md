@@ -76,6 +76,13 @@ for work on the shared library or the tests that serves no single plan.
   `COORDINATION.md` in the PR body. That gives a human what they need to ask the upstream
   project for the shared version; the asking is theirs. A declaration authorizes nothing: the
   stand-in must still be what a target, or a prerequisite of one, requires.
+- **The plan decides when a stand-in gives way.** The stack's version arrives in stages —
+  released, in a container, in a campaign — and the plan's `stack` block says what its targets
+  run at the pinned commit: the stand-in, the stack's implementation run by the workflow, or the
+  campaign's output, and whether the two are cross-checked. Follow it exactly as
+  `analyses/README.md` describes: never switch source because a newer container or campaign has
+  the capability, emit the plan's equivalence quantities whenever it runs a cross-check, and
+  delete the stand-in in the `plans.lock` bump that reaches a plan which no longer runs it.
 - **Blinding binds you.** Where a plan has a `blinding` section, write no code path that reads
   the hidden quantity while `blinding.unblinded` is `false` at the pinned commit, and never
   change that flag.

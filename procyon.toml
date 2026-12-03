@@ -50,6 +50,23 @@ gaps = "procyon/stack_gaps.yaml"
 requests = "StackRequests/requests.yaml"
 homes = ["EICrecon", "EDM4eic", "container", "campaign", "benchmarks", "other"]
 
+[stack.probe]
+# What the weekly `stack` workflow (scripts/stack_probe.py) looks at to see whether a requested
+# capability has arrived: the container image and the pattern of its stable tags, and the
+# directory on the storage whose entries are the campaigns' reconstructed output.
+image = "ghcr.io/eic/eic_xl"
+tags = '[0-9]+\.[0-9]+\.[0-9]+-stable'
+campaigns = "root://epicxrd1.sdcc.bnl.gov:1095//eic/EPIC/RECO"
+
+[stack.probe.releases]
+# The GitHub repository whose release tags v<version> carry a capability of each home.
+EICrecon = "eic/EICrecon"
+EDM4eic = "eic/EDM4eic"
+
+[stack.probe.versions]
+# The command that prints the version of a home's software inside a container.
+EICrecon = "eicrecon --version"
+
 [storage]
 # Where datasets of kind `xrootd` are read from: a plan identifier EPIC/<path> names the
 # directory <xrootd_epic>/<path>.

@@ -1,0 +1,63 @@
+name: stack
+
+# Looks, once a week, for what the plans repository's register of stack requests does not yet
+# record: a requested capability released by its home project, carried by the newest stable
+# container, or present in the output of the newest campaigns. It reads the register on the
+# plans repository's main branch, not at the pin, because that is where a human updates it.
+# The job fails when the register is behind what it finds, and changes nothing.
+on:
+  schedule:
+    - cron: "43 4 * * 2"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python3 -m pip install pyyaml
+      - name: Read the plans repository's name
+        id: plans
+        run: python3 scripts/fetch_plans.py --print >> "$GITHUB_OUTPUT"
+      - name: Check out the register
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ steps.plans.outputs.repository }}
+          ref: main
+          path: plans-main
+          token: ${{ secrets.PLANS_READ_TOKEN || github.token }}
+      - name: Find the newest stable container
+        id: container
+        run: python3 scripts/stack_probe.py container | tee -a "$GITHUB_OUTPUT"
+        shell: bash -o pipefail {0}
+      - name: Free disk space for the container
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL
+      - name: Pull that container
+        run: docker pull --quiet "${{ steps.container.outputs.image }}:${{ steps.container.outputs.tag }}"
+      - name: Record what the container and the newest campaigns carry
+        run: >
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e USER=procyon -e LOGNAME=procyon
+          -v "$PWD:$PWD" -w "$PWD" "${{ steps.container.outputs.image }}:${{ steps.container.outputs.tag }}"
+          python3 scripts/stack_probe.py observe --tag "${{ steps.container.outputs.tag }}" --out observed.yaml
+      - name: Compare the register with what was found
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: >
+          python3 scripts/stack_probe.py report
+          --register plans-main/StackRequests/requests.yaml --observed observed.yaml
+          | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash -o pipefail {0}
+      - name: Keep the observations
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: stack-observations
+          path: observed.yaml
+          if-no-files-found: ignore
