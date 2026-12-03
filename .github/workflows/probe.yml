@@ -23,7 +23,7 @@ jobs:
       - run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /opt/hostedtoolcache/CodeQL
       - run: docker pull --quiet "$IMAGE"
       - run: >
-          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:$PWD" -w "$PWD" "$IMAGE"
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e USER=procyon -e LOGNAME=procyon -v "$PWD:$PWD" -w "$PWD" "$IMAGE"
           bash -c 'bash probe/rucio.sh 2>&1 | grep -v -i "password\|secret"'
 
   podman:

@@ -23,3 +23,4 @@ with uproot.open(url) as f:
     print(url, f["events"].num_entries)
 PY
 time python3 -m procyon.datasets check --manifest analyses/Inclusive/NeutralCurrentReducedCrossSection/datasets/evgen_q2_1000.yaml
+# rerun

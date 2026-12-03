@@ -50,7 +50,7 @@ def main(argv: list[str] | None = None) -> int:
     url = datasets.directory_url(datasets.storage_prefix(), manifest.identifier)
     location = f"{url}/{entry.name}"
     verified = datasets.verify_remote(location, entry)
-    print(f"{entry.name}: {verified} agree with the manifest; reading from {url}", file=sys.stderr)
+    print(f"{entry.name}: {verified} verified against the manifest; reading from {url}", file=sys.stderr)
     arrays = kinematics_of_file(location, PDG_ID[beam["lepton"]], PDG_ID[beam["hadron"]])
     args.output.parent.mkdir(parents=True, exist_ok=True)
     np.savez(args.output, **arrays)

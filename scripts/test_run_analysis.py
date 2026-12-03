@@ -103,7 +103,7 @@ def test_container_commands(tmp_path: pathlib.Path):
     ]  # fmt: skip
     docker = wrap("docker")
     assert docker == [
-        "docker", "run", "--rm", "--user", f"{os.getuid()}:{os.getgid()}", "-e", "HOME=/tmp",
+        "docker", "run", "--rm", "--user", f"{os.getuid()}:{os.getgid()}", *run_analysis.DOCKER_IDENTITY,
         "-v", f"{tmp_path}:{tmp_path}", "-v", f"{outside}:{outside}", "-w", str(tmp_path), IMAGE, "bash", "-c", script,
     ]  # fmt: skip
     podman = wrap("podman")

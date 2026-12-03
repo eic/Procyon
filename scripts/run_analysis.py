@@ -60,6 +60,7 @@ import fetch_plans
 
 ROOT = check_layout.ROOT
 RUNTIMES = ("apptainer", "docker", "podman")
+DOCKER_IDENTITY = ("-e", "HOME=/tmp", "-e", "USER=procyon", "-e", "LOGNAME=procyon")
 
 
 class RunError(Exception):
@@ -140,8 +141,9 @@ def container_command(
         return ["apptainer", "exec", *binding, "--pwd", str(root), f"docker://{image}", "bash", "-c", script]
     if runtime in ("docker", "podman"):
         binding = [argument for path in paths for argument in ("-v", f"{path}:{path}")]
-        # Files the run writes belong to the caller, not to root.
-        user = ["--user", f"{os.getuid()}:{os.getgid()}", "-e", "HOME=/tmp"] if runtime == "docker" else []
+        # Files the run writes belong to the caller, not to root. The caller has no entry in the
+        # container's user database, so the names that would be looked up there are given.
+        user = ["--user", f"{os.getuid()}:{os.getgid()}", *DOCKER_IDENTITY] if runtime == "docker" else []
         return [runtime, "run", "--rm", *user, *binding, "-w", str(root), image, "bash", "-c", script]
     raise RunError(f"unknown container runtime {runtime!r}")
 
