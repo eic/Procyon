@@ -51,7 +51,7 @@ VERSION = re.compile(r"[0-9]+(?:\.[0-9]+)+")
 CAMPAIGN = re.compile(r"[0-9]+(?:\.[0-9]+)*")
 PULL = re.compile(r"https://github\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)/pull/([0-9]+)")
 TIMEOUT = 60
-DEPTH = 10
+LISTINGS = 60
 
 
 class ProbeError(RuntimeError):
@@ -138,16 +138,17 @@ def campaign_tags(names: list[str], limit: int) -> list[str]:
 
 
 def first_file(url: str, listing, suffix: str = ".root") -> str | None:
-    """The first file under a directory, descending into the first subdirectory at each level."""
-    for _ in range(DEPTH):
-        entries = sorted(listing(url))
+    """The first file under a directory, depth first in the order of the names, within a budget of listings."""
+    pending = [url]
+    for _ in range(LISTINGS):
+        if not pending:
+            return None
+        current = pending.pop()
+        entries = sorted(listing(current))
         files = [name for name, _, is_directory in entries if not is_directory and name.endswith(suffix)]
         if files:
-            return f"{url}/{files[0]}"
-        directories = [name for name, _, is_directory in entries if is_directory]
-        if not directories:
-            return None
-        url = f"{url}/{directories[0]}"
+            return f"{current}/{files[0]}"
+        pending.extend(f"{current}/{name}" for name, _, is_directory in reversed(entries) if is_directory)
     return None
 
 

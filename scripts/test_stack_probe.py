@@ -97,11 +97,13 @@ def test_campaigns_are_ordered_by_version_and_main_is_not_one():
 def test_a_file_of_a_campaign_is_found_by_descending():
     tree = {
         "base/26.07.4": [("epic_craterlake", 0, True), ("notes.txt", 5, False)],
-        "base/26.07.4/epic_craterlake": [("DIS", 0, True), ("BACKGROUNDS", 0, True)],
-        "base/26.07.4/epic_craterlake/BACKGROUNDS": [("b.root", 9, False), ("a.root", 9, False), ("a.log", 1, False)],
+        "base/26.07.4/epic_craterlake": [("DIS", 0, True), ("BACKGROUNDS", 0, True), ("EXCLUSIVE", 0, True)],
+        "base/26.07.4/epic_craterlake/BACKGROUNDS": [("logs", 0, True)],
+        "base/26.07.4/epic_craterlake/BACKGROUNDS/logs": [("a.log", 1, False)],
+        "base/26.07.4/epic_craterlake/DIS": [("b.root", 9, False), ("a.root", 9, False), ("a.log", 1, False)],
         "base/empty": [],
     }
-    assert stack_probe.first_file("base/26.07.4", tree.__getitem__) == "base/26.07.4/epic_craterlake/BACKGROUNDS/a.root"
+    assert stack_probe.first_file("base/26.07.4", tree.__getitem__) == "base/26.07.4/epic_craterlake/DIS/a.root"
     assert stack_probe.first_file("base/empty", tree.__getitem__) is None
     assert stack_probe.first_file("loop", lambda url: [("again", 0, True)]) is None
 
