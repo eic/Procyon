@@ -1,0 +1,55 @@
+# Temporary: what CVMFS holds for the plan's container, and how it relates to the pinned digest.
+name: probe
+
+on:
+  push:
+    branches: [ccr-bda22fee-huikkf]
+    paths: [".github/workflows/probe.yml"]
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/eic/eic_xl
+  DIGEST: sha256:37e7fb527c8b3421bf2d353f4fc3146b1efb07a3a07ebd01bbced8417d29add3
+  TAG: 26.11.0-stable
+
+jobs:
+  cvmfs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: cvmfs-contrib/github-action-cvmfs@v5
+      - name: Registry
+        run: |
+          set -x
+          skopeo inspect --raw "docker://$IMAGE@$DIGEST" | head -c 1500; echo
+          skopeo inspect "docker://$IMAGE@$DIGEST" | jq '{Digest, Created, Architecture, layers: (.Layers|length), first: .Layers[0], last: .Layers[-1]}'
+          skopeo inspect --raw "docker://docker.io/eicweb/eic_xl:$TAG" | head -c 1500; echo
+          skopeo inspect "docker://docker.io/eicweb/eic_xl:$TAG" | jq '{Digest, Created, Architecture, layers: (.Layers|length), first: .Layers[0], last: .Layers[-1]}'
+          skopeo inspect --config "docker://$IMAGE@$DIGEST" | sha256sum
+          skopeo inspect "docker://$IMAGE@$DIGEST" | jq -r '.Layers[]' | tr -d '\n' | sha256sum
+          skopeo inspect "docker://$IMAGE@$DIGEST" | jq -r '.Layers[]' | sha256sum
+      - name: CVMFS
+        run: |
+          set -x
+          ls /cvmfs/singularity.opensciencegrid.org/ | grep -i "eic" || true
+          ls -la /cvmfs/singularity.opensciencegrid.org/eicweb/ | grep "eic_xl" | grep "26.1\|nightly" | head -20
+          ls -la /cvmfs/singularity.opensciencegrid.org/eic/ 2>/dev/null | head
+          D=/cvmfs/singularity.opensciencegrid.org/eicweb/eic_xl:$TAG
+          readlink "$D"; readlink -f "$D"
+          ls -la "$D/" | head -40
+          ls -la "$D/.singularity.d/" || true
+          cat "$D/.singularity.d/labels.json" || true
+          cat "$D/.singularity.d/env/10-docker2singularity.sh" | head -5 || true
+          ls -la $(dirname $(readlink -f "$D")) | head
+          ls /cvmfs/unpacked.cern.ch/ghcr.io/ 2>/dev/null | head; ls /cvmfs/unpacked.cern.ch/ghcr.io/eic 2>/dev/null | head
+      - name: Apptainer on the unpacked image
+        run: |
+          sudo add-apt-repository -y ppa:apptainer/ppa > /dev/null
+          sudo apt-get update -q > /dev/null
+          sudo apt-get install -y -q apptainer > /dev/null
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          D=/cvmfs/singularity.opensciencegrid.org/eicweb/eic_xl:$TAG
+          mkdir -p home
+          time apptainer exec --cleanenv --home "$PWD/home" --bind "$PWD" --pwd "$PWD" "$D" bash -c 'which python3 snakemake xrdcp; python3 -c "import uproot, awkward, XRootD, rucio; print(uproot.__version__)"; snakemake --version; cat /etc/jug_info 2>/dev/null | head; env | grep -i "jug\|eic_\|EPIC_VERSION\|DETECTOR_VERSION" | head'
