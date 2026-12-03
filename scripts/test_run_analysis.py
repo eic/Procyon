@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import pathlib
 import shutil
@@ -97,9 +98,10 @@ def test_slurm_and_profiles_run_snakemake_from_the_host():
 def test_container_commands(tmp_path: pathlib.Path):
     inner = ["snakemake", "--config", "a=b c", "ci"]
     outside = tmp_path.parent / "elsewhere"
-    wrap = lambda runtime: run_analysis.container_command(  # noqa: E731
-        runtime, IMAGE, tmp_path, [tmp_path / "plans", outside], inner
-    )
+    def wrap(runtime: str) -> list[str]:
+        image = f"docker://{IMAGE}" if runtime == "apptainer" else IMAGE
+        return run_analysis.container_command(runtime, image, tmp_path, [tmp_path / "plans", outside], inner)
+
     assert wrap("none") == inner
     script = "snakemake --config 'a=b c' ci"
     assert wrap("apptainer") == [
@@ -116,6 +118,53 @@ def test_container_commands(tmp_path: pathlib.Path):
     assert podman[:3] == ["podman", "run", "--rm"] and "--user" not in podman and podman[-4:] == docker[-4:]
     with pytest.raises(run_analysis.RunError):
         wrap("lxc")
+
+
+def unpacked(directory: pathlib.Path, digest: str | None) -> dict:
+    """A stand-in for an unpacked image on CVMFS, and the configuration that names it."""
+    image = directory / "eic_xl:26.11.0-stable"
+    (image / ".singularity.d").mkdir(parents=True)
+    if digest is not None:
+        labels = {run_analysis.DIGEST_LABEL: digest}
+        (image / ".singularity.d" / "labels.json").write_text(json.dumps(labels), encoding="utf-8")
+    return {"container": {"cvmfs": {"registry.example.org/image": str(directory / "eic_xl:{tag}")}}}
+
+
+def test_the_cvmfs_copy_is_used_only_if_it_is_the_pinned_image(tmp_path: pathlib.Path, capsys: pytest.CaptureFixture):
+    plan = {"environment": {"container": PLAN["environment"]["container"] | {"tag": "26.11.0-stable"}}}
+    registry = f"docker://{IMAGE}"
+    config = unpacked(tmp_path / "same", "sha256:" + "0" * 64)
+    assert run_analysis.apptainer_image(plan, config, "auto") == str(tmp_path / "same" / "eic_xl:26.11.0-stable")
+    assert run_analysis.apptainer_image(plan, config, "cvmfs") == str(tmp_path / "same" / "eic_xl:26.11.0-stable")
+    assert run_analysis.apptainer_image(plan, config, "registry") == registry
+
+    other = unpacked(tmp_path / "other", "sha256:" + "1" * 64)
+    assert run_analysis.apptainer_image(plan, other, "auto") == registry
+    assert "was built from sha256:1111" in capsys.readouterr().err
+    with pytest.raises(run_analysis.RunError, match="the plan pins sha256:0000"):
+        run_analysis.apptainer_image(plan, other, "cvmfs")
+
+    for config, reason in (
+        (unpacked(tmp_path / "unlabelled", None), "does not say which image it was built from"),
+        ({"container": {"cvmfs": {"registry.example.org/image": str(tmp_path / "absent" / "{tag}")}}}, "is not there"),
+        ({}, "names no CVMFS copy"),
+    ):
+        assert run_analysis.apptainer_image(plan, config, "auto") == registry
+        assert reason in capsys.readouterr().err
+    assert run_analysis.apptainer_image(PLAN, unpacked(tmp_path / "untagged", None), "auto") == registry
+    assert "has no tag" in capsys.readouterr().err
+
+
+def test_a_local_image_reaches_the_workflow_when_snakemake_runs_from_the_host():
+    arguments = (ANALYSIS, "ci", pathlib.Path("plans"), 2)
+    local = run_analysis.snakemake_command(*arguments, profile="p", container_image="/cvmfs/images/eic_xl:1")
+    configuration = local[local.index("--config") + 1 :][:3]
+    assert configuration == ["sample=ci", "plans=plans", "container_image=/cvmfs/images/eic_xl:1"]
+    for command in (
+        run_analysis.snakemake_command(*arguments, profile="p", container_image=f"docker://{IMAGE}"),
+        run_analysis.snakemake_command(*arguments, container_image="/cvmfs/images/eic_xl:1"),
+    ):
+        assert not any(argument.startswith("container_image=") for argument in command)
 
 
 def test_reference_becomes_exactly_the_produced_tables(tmp_path: pathlib.Path):

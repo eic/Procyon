@@ -67,7 +67,9 @@ with open(PLAN_FILE, encoding="utf-8") as _stream:
 if PLAN.get("id") != ANALYSIS:
     raise WorkflowError(f"{PLAN_FILE} has id {PLAN.get('id')!r}, not {ANALYSIS!r}")
 
-container: "docker://{image}@{digest}".format(**PLAN["environment"]["container"])
+# --config container_image=<path> names a local copy of that image (scripts/run_analysis.py passes
+# the unpacked copy on CVMFS after checking that it was built from the pinned digest).
+container: config.get("container_image") or "docker://{image}@{digest}".format(**PLAN["environment"]["container"])
 
 RESULTS = f"results/{ANALYSIS}/{SAMPLE}"
 HERE = f"analyses/{ANALYSIS}"

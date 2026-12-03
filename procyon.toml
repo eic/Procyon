@@ -43,3 +43,9 @@ max_file_bytes = 1000000
 # Where datasets of kind `xrootd` are read from: a plan identifier EPIC/<path> names the
 # directory <xrootd_epic>/<path>.
 xrootd_epic = "root://dtn2304.jlab.org:8443//jlab-osdf-ro/eic/EPIC/volatile"
+
+[container.cvmfs]
+# Unpacked copies of container images on CVMFS, by the image name a plan pins; {tag} is the plan's
+# tag. Apptainer uses the copy only if it was built from the digest the plan pins, and builds the
+# image from the registry otherwise (scripts/run_analysis.py).
+"ghcr.io/eic/eic_xl" = "/cvmfs/singularity.opensciencegrid.org/eicweb/eic_xl:{tag}"

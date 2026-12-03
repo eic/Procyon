@@ -86,3 +86,14 @@ def test_missing_plan_wrong_id_and_bad_sample_stop_the_workflow(repository: path
     write_plan(repository, "ProcyonAnalyses")
     done = snakemake(repository, "-n", "--config", "sample=half", "--", "ci")
     assert done.returncode != 0 and "sample must be 'ci' or 'full'" in done.stdout
+
+
+def test_the_container_is_the_plans_unless_a_local_copy_is_named(repository: pathlib.Path):
+    write_plan(repository, "ProcyonAnalyses")
+    probe = "\nprint('CONTAINER', workflow.modifier.global_container_img)\n"
+    snakefile = repository / "analyses" / ANALYSIS / "Snakefile"
+    snakefile.write_text(snakefile.read_text(encoding="utf-8") + probe, encoding="utf-8")
+    done = snakemake(repository, "-n", "ci")
+    assert "CONTAINER docker://registry.example.org/image@sha256:" + "0" * 64 in done.stdout, done.stdout
+    done = snakemake(repository, "-n", "--config", "container_image=/cvmfs/images/eic_xl:1", "--", "ci")
+    assert "CONTAINER /cvmfs/images/eic_xl:1" in done.stdout, done.stdout
