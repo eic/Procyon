@@ -22,7 +22,9 @@ ProcyonAnalyses yourself; reviewing a plan change needs human attention.
 binning, a method, a threshold, an assumed uncertainty, a dataset, the container — is not yours
 to change, even when you are sure a different choice is better physics. If the plan is
 ambiguous, contradictory or wrong, say so on your pull request, implement nothing that depends on
-your own resolution of it, and leave the plan to a human. Changing a choice after seeing what it
+your own resolution of it, file the matter in the
+[tracker](https://github.com/eic/ProcyonTracker) as `COORDINATION.md` describes, and leave the
+plan to a human. Changing a choice after seeing what it
 does to the result is the failure this project exists to prevent.
 
 Improving code that already exists is **always in scope** and needs no plan entry: refactoring,

@@ -33,6 +33,12 @@ to physics analysis instead of formalized mathematics.
 | [ProcyonAnalyses](https://github.com/eic/ProcyonAnalyses) | Humans | The analysis plans: what to measure, on which inputs, with which definitions, and the numbers a result must meet. |
 | [ProcyonReview](https://github.com/eic/ProcyonReview) | Humans | The rubrics the AI reviewers judge a pull request against. |
 
+Beside them, [ProcyonTracker](https://github.com/eic/ProcyonTracker) holds issues only: what a
+pull request here cannot resolve by itself (a gap in a plan, a capability the shared EIC software
+lacks, a dataset, the environment, a human-owned path), filed by the agent that met it, decided by
+a human, and followed until this repository runs on the fix. `COORDINATION.md` defines how a pull
+request refers to such an issue.
+
 ## What carries over from EpsilonEridani, and what does not
 
 | EpsilonEridani | Procyon |
