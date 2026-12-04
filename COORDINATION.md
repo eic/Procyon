@@ -163,7 +163,19 @@ its description:
 <!--procyon-blocked-on:v1 {"issue":"eic/ProcyonTracker#<n>"}-->
 ```
 
-The marker lifts no finding: the pull request cannot merge until the issue is resolved. A
+A pull request, in this or any other Procyon repository, that itself makes the fix of an issue
+(a plan amendment, a framework change, a corrected manifest) carries instead:
+
+```text
+<!--procyon-fixes:v1 {"issue":"eic/ProcyonTracker#<n>"}-->
+```
+
+The tracker reads it from merged pull requests and records the stage (`fix-merged`, and for a
+plan amendment `rolled-out` once `plans.lock` pins it). It closes nothing, and a pull request
+carries it only for an issue it resolves, never for one it waits on.
+
+The `procyon-blocked-on` marker lifts no finding: the pull request cannot merge until the issue
+is resolved. A
 cooperating fixer leaves the pull request alone while the scoreboard's `needs` names only owners
 other than the author for every rubric with an adverse state **and** the description links an
 open issue of the tracker; it resumes when the head changes or the issue closes. The first
@@ -204,6 +216,6 @@ outcome of skipping the `[COOP]` machinery is duplicated compute, never lost wor
 wrongly closed PR.
 
 Versioned `v1`. Changes that alter the wire formats (`procyon-claim`,
-`procyon-target`, `procyon-stack-gap`, `procyon-tracker`, `procyon-blocked-on`, `procyon-meta`
-schemas, or the ref namespace) bump the
+`procyon-target`, `procyon-stack-gap`, `procyon-tracker`, `procyon-blocked-on`, `procyon-fixes`,
+`procyon-meta` schemas, or the ref namespace) bump the
 schema version and this document.
