@@ -151,8 +151,8 @@ def check_analyses(root: pathlib.Path, plans: pathlib.Path, config: dict, files:
     return errors
 
 
-def plan_targets(plans: pathlib.Path, config: dict, analysis: str) -> dict[str, str] | None:
-    """The titles of a pinned plan's targets by id, or None when the plan is not there or unreadable."""
+def load_plan(plans: pathlib.Path, config: dict, analysis: str) -> dict | None:
+    """A pinned plan's ``analysis.yaml``, or None when the plan is not there or unreadable."""
     plan_path = find_plan(plans, config, analysis) if isinstance(analysis, str) and "/" in analysis else None
     if plan_path is None:
         return None
@@ -160,12 +160,34 @@ def plan_targets(plans: pathlib.Path, config: dict, analysis: str) -> dict[str, 
         plan = yaml.safe_load(plan_path.read_text(encoding="utf-8"))
     except yaml.YAMLError:
         return None
-    targets = plan.get("targets", []) if isinstance(plan, dict) else []
+    return plan if isinstance(plan, dict) else None
+
+
+def plan_targets(plans: pathlib.Path, config: dict, analysis: str) -> dict[str, str] | None:
+    """The titles of a pinned plan's targets by id, or None when the plan is not there or unreadable."""
+    plan = load_plan(plans, config, analysis)
+    if plan is None:
+        return None
     return {
         target["id"]: str(target.get("title", ""))
-        for target in targets or []
+        for target in plan.get("targets") or []
         if isinstance(target, dict) and isinstance(target.get("id"), str)
     }
+
+
+def plan_stack(plans: pathlib.Path, config: dict, analysis: str) -> dict[str, dict]:
+    """The entries of a pinned plan's ``stack`` block by request id. The plans repository validates them."""
+    plan = load_plan(plans, config, analysis) or {}
+    return {
+        entry["request"]: entry
+        for entry in plan.get("stack") or []
+        if isinstance(entry, dict) and isinstance(entry.get("request"), str)
+    }
+
+
+def runs_stand_in(entry: dict) -> bool:
+    """Whether a plan's stack entry still has its targets run the analysis-level stand-in."""
+    return entry.get("source") == "stand_in" or entry.get("cross_check") is True
 
 
 def load_requests(plans: pathlib.Path, config: dict) -> dict[str, dict]:
@@ -284,6 +306,8 @@ def check_stack_gaps(root: pathlib.Path, plans: pathlib.Path, config: dict, file
                 )
             elif item["target"] not in targets:
                 errors.append(f"{where}: the plan {item['analysis']} has no target {item['target']}")
+            else:
+                errors += check_transition(where, gap["id"], item, plan_stack(plans, config, item["analysis"]))
         request = requests.get(gap["id"])
         if request is not None and request.get("home") != gap["home"]:
             errors.append(
@@ -293,21 +317,48 @@ def check_stack_gaps(root: pathlib.Path, plans: pathlib.Path, config: dict, file
     return errors
 
 
+def check_transition(where: str, identifier: str, item: dict, stack: dict[str, dict]) -> list[str]:
+    """A gap's use by one target against what that target's plan says about the stand-in.
+
+    A plan that has not yet written the gap into its ``stack`` block says nothing. One that has
+    decides: the stand-in serves exactly the targets it lists, and only while it has them run it.
+    """
+    entry = stack.get(identifier)
+    if entry is None:
+        return []
+    analysis, target = item["analysis"], item["target"]
+    if target not in (entry.get("targets") or []):
+        return [f"{where}: the plan {analysis} does not list {target} among the targets that rest on this stand-in"]
+    if not runs_stand_in(entry):
+        return [
+            f"{where}: the plan {analysis} takes this from the stack now (source: {entry.get('source')}, "
+            f"no cross-check): delete the stand-in's use by {target}, and the stand-in and this declaration "
+            "once no target needs them"
+        ]
+    return []
+
+
 def stack_notes(root: pathlib.Path, plans: pathlib.Path, config: dict) -> list[str]:
-    """What the register says about each declared gap. Information for the reader, never an error."""
+    """Where each declared gap stands in the register and in its plans. For the reader, never an error."""
     notes = []
     requests = load_requests(plans, config)
     for gap in load_gaps(root, config)[0]:
         request = requests.get(gap["id"])
         if request is None:
             notes.append(f"stack gap {gap['id']}: no request in the register at the pinned commit")
-        elif request.get("status") == "delivered":
-            notes.append(
-                f"stack gap {gap['id']}: delivered in {request.get('delivered_in')}; the stand-in goes "
-                "when a plan that needs it pins that release"
-            )
         else:
-            notes.append(f"stack gap {gap['id']}: request {request.get('status')}")
+            status = str(request.get("status"))
+            reached = (request.get("delivery") or {}).get(status)
+            notes.append(f"stack gap {gap['id']}: request {status}" + (f" ({reached})" if reached else ""))
+        for analysis in sorted({item["analysis"] for item in gap["needed_by"]}):
+            entry = plan_stack(plans, config, analysis).get(gap["id"])
+            if entry is None:
+                notes.append(f"stack gap {gap['id']}: the plan {analysis} has no stack entry for it yet")
+            else:
+                notes.append(
+                    f"stack gap {gap['id']}: the plan {analysis} has source {entry.get('source')}, transition "
+                    f"{entry.get('transition')}, cross-check {'on' if entry.get('cross_check') is True else 'off'}"
+                )
     return notes
 
 

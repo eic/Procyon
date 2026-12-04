@@ -321,6 +321,40 @@ def test_presence_only_does_not_apply_the_relation():
     assert verdicts({"T1.2": {"pull": 50.0}}, ["T1.2"], presence_only=True) == {("T1.2", "pull"): True}
 
 
+def checked(cross_check: bool = True) -> dict:
+    """PLAN with a cross-check of the stand-in that T1.2 rests on."""
+    entry = {"request": "electron-finder", "targets": ["T1.2"], "cross_check": cross_check,
+             "equivalence": [{"quantity": "finder_disagreement", "relation": "<=", "value": 0.0}]}
+    return {**PLAN, "stack": [entry]}
+
+
+def test_a_cross_check_comes_with_its_targets():
+    plan, name = checked(), "stack.electron-finder"
+    values = {"T1.2": {"pull": 1.0}}
+    assert check_acceptance.select(plan, values, False, None) == ["T1.2", name]
+    assert check_acceptance.select(plan, values, False, ["T1.1"]) == ["T1.1"]
+    assert check_acceptance.select(plan, values, True, None) == ["T1.1", "T1.2", name]
+    assert check_acceptance.select(plan, {name: {}}, False, None) == [name]
+    assert check_acceptance.select(checked(False), values, True, None) == ["T1.1", "T1.2"]
+    assert check_acceptance.select(checked(False), {name: {}}, True, None) == ["T1.1", "T1.2", name]
+    assert check_acceptance.select(PLAN, {name: {}}, True, None) == ["T1.1", "T1.2", name]
+
+
+def test_a_cross_check_always_applies_its_relation():
+    plan, name = checked(), "stack.electron-finder"
+
+    def outcome(values: dict, plan: dict = plan, **options) -> dict[tuple[str, str], bool]:
+        return {(o.target, o.quantity): o.passed for o in check_acceptance.evaluate(plan, values, [name], **options)}
+
+    assert outcome({name: {"finder_disagreement": 0.0}}) == {(name, "finder_disagreement"): True}
+    assert outcome({name: {"finder_disagreement": 0.5}}, presence_only=True) == {(name, "finder_disagreement"): False}
+    assert outcome({}) == {(name, "finder_disagreement"): False}
+    assert outcome({name: {"finder_disagreement": 0.0, "invented": 1}}) == {
+        (name, "finder_disagreement"): True, (name, "invented"): False}
+    assert outcome({name: {"finder_disagreement": 0.0}}, plan=checked(False)) == {(name, ""): False}
+    assert outcome({name: {"finder_disagreement": 0.0}}, plan=PLAN) == {(name, ""): False}
+
+
 def test_command_line(tmp_path: pathlib.Path, capsys: pytest.CaptureFixture):
     plan, values, report = tmp_path / "analysis.yaml", tmp_path / "acceptance", tmp_path / "report.yaml"
     write(plan, yaml.safe_dump(PLAN))
@@ -336,6 +370,16 @@ def test_command_line(tmp_path: pathlib.Path, capsys: pytest.CaptureFixture):
     assert check_acceptance.main(["--plan", str(plan), "--values", str(tmp_path / "absent")]) == 1
     (tmp_path / "empty").mkdir()
     assert check_acceptance.main(["--plan", str(plan), "--values", str(tmp_path / "empty")]) == 1
+    write(plan, yaml.safe_dump(checked()))
+    (values / "T7.1.yaml").unlink()
+    assert check_acceptance.main([*base, "--presence-only"]) == 1
+    out = capsys.readouterr().out
+    assert "| stack.electron-finder | `finder_disagreement` | <= 0 |  | FAIL (no values file) |" in out
+    write(values / "stack.electron-finder.yaml", "finder_disagreement: 0.0\n")
+    assert check_acceptance.main([*base, "--presence-only"]) == 0
+    out = capsys.readouterr().out
+    assert "| T1.2 | `pull` | <= 3 | 2.5 | pass (relation not applied) |" in out
+    assert "| stack.electron-finder | `finder_disagreement` | <= 0 | 0 | pass |" in out
 
 
 def test_exemplar_plan_shape_is_understood():
@@ -399,6 +443,12 @@ class GapBox(Sandbox):
         self.add_analysis("reference/ci/finder_efficiency.yaml")
         write(self.code / STAND_IN)
 
+    def plan_stack(self, *entries: dict) -> None:
+        plan = {"id": ANALYSIS, "status": "active", "stack": list(entries),
+                "targets": [{"id": "T1.1", "title": "Find the electron"}, {"id": "T1.2", "title": "Use it"}]}
+        write(self.upstream / "ProcyonAnalyses" / ANALYSIS / "analysis.yaml", yaml.safe_dump(plan))
+        self.pin(commit(self.upstream, "a plan with a stack block"))
+
     def declare(self, *gaps: dict) -> None:
         write(self.code / GAPS, yaml.safe_dump({"schema_version": 1, "gaps": list(gaps)}))
 
@@ -415,7 +465,10 @@ def gaps(tmp_path: pathlib.Path) -> GapBox:
 def test_this_repository_declares_wellformed_gaps():
     config = check_layout.load_config(ROOT)
     assert check_layout.load_gaps(ROOT, config)[1] == []
-    assert set(config["stack"]) == {"gaps", "requests", "homes"}
+    assert set(config["stack"]) == {"gaps", "requests", "homes", "probe"}
+    assert set(config["stack"]["probe"]["releases"]) | set(config["stack"]["probe"]["versions"]) <= set(
+        config["stack"]["homes"]
+    )
 
 
 def test_no_declaration_and_a_wellformed_one_pass(gaps: GapBox):
@@ -483,24 +536,70 @@ def test_the_register_is_reported_and_never_fails_the_layout(gaps: GapBox):
     config = check_layout.load_config(gaps.code)
     gaps.declare(gap(), gap(id="event-shape", validation=None), gap(id="vertex-refit", validation=None))
     assert gaps.errors() == []
+    silent = f"the plan {ANALYSIS} has no stack entry for it yet"
     assert check_layout.stack_notes(gaps.code, gaps.plans, config) == [
-        f"stack gap {name}: no request in the register at the pinned commit"
+        note
         for name in ("electron-finder", "event-shape", "vertex-refit")
+        for note in (f"stack gap {name}: no request in the register at the pinned commit",
+                     f"stack gap {name}: {silent}")
     ]
     gaps.register(
-        {"id": "electron-finder", "home": "EICrecon", "status": "delivered", "delivered_in": "EICrecon v1.40.0"},
+        {"id": "electron-finder", "home": "EICrecon", "status": "in_container",
+         "delivery": {"released": "EICrecon v1.40.0", "in_container": "26.12.0-stable"}},
         {"id": "event-shape", "home": "EICrecon", "status": "requested", "upstream": "https://example.org/1"},
     )
     assert gaps.errors() == []
     assert check_layout.stack_notes(gaps.code, gaps.plans, config) == [
-        "stack gap electron-finder: delivered in EICrecon v1.40.0; the stand-in goes when a plan that needs it "
-        "pins that release",
+        "stack gap electron-finder: request in_container (26.12.0-stable)",
+        f"stack gap electron-finder: {silent}",
         "stack gap event-shape: request requested",
+        f"stack gap event-shape: {silent}",
         "stack gap vertex-refit: no request in the register at the pinned commit",
+        f"stack gap vertex-refit: {silent}",
     ]
     write(gaps.upstream / REQUESTS, "requests: [")
     gaps.pin(commit(gaps.upstream, "a register that does not parse"))
     assert gaps.errors() == []
+
+
+def transition(**changes) -> dict:
+    entry = {
+        "request": "electron-finder",
+        "targets": ["T1.1"],
+        "source": "stand_in",
+        "transition": "replace",
+        "replacement": {"description": "The finder's candidate.", "collections": ["ScatteredElectrons"]},
+        "cross_check": False,
+        "equivalence": [{"quantity": "finder_disagreement", "relation": "<=", "value": 0.0}],
+    }
+    entry.update(changes)
+    return entry
+
+
+@pytest.mark.parametrize("changes, fragment", [
+    ({}, None),
+    ({"source": "in_workflow", "cross_check": True}, None),
+    ({"transition": "keep", "cross_check": True}, None),
+    ({"targets": ["T1.2"]}, f"the plan {ANALYSIS} does not list T1.1 among the targets that rest on this stand-in"),
+    ({"source": "in_workflow"}, f"the plan {ANALYSIS} takes this from the stack now (source: in_workflow"),
+    ({"source": "campaign"}, "(source: campaign, no cross-check): delete the stand-in's use by T1.1"),
+    ({"request": "another-gap", "source": "campaign"}, None),
+])
+def test_the_plan_decides_how_long_a_stand_in_stays(gaps: GapBox, changes: dict, fragment: str | None):
+    gaps.declare(gap())
+    gaps.plan_stack(transition(**changes))
+    errors = gaps.errors()
+    assert errors == [] if fragment is None else has(errors, fragment)
+
+
+def test_the_plans_transition_is_reported(gaps: GapBox):
+    gaps.declare(gap())
+    gaps.plan_stack(transition(source="in_workflow", cross_check=True))
+    assert gaps.errors() == []
+    assert check_layout.stack_notes(gaps.code, gaps.plans, check_layout.load_config(gaps.code)) == [
+        "stack gap electron-finder: no request in the register at the pinned commit",
+        f"stack gap electron-finder: the plan {ANALYSIS} has source in_workflow, transition replace, cross-check on",
+    ]
 
 
 def run_stack_request(box: GapBox, capsys: pytest.CaptureFixture, *args: str) -> int:

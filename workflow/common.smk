@@ -16,6 +16,10 @@ and from then on has:
                 (--config plans=DIR; default ./plans). List it as an input of every rule that
                 uses a value from PLAN.
     PLAN        that file, parsed. The plan is the configuration: read values from here.
+    STACK       the plan's `stack` block by request id (empty when the plan has none): for each
+                capability a target takes from a stand-in or from the stack, what the plan has
+                it run at this commit (`source`, `cross_check`). Branch on this, never on what
+                the container happens to contain.
     RESULTS     "results/<Area>/<AnalysisName>/<SAMPLE>", where every output goes
     HERE        the analysis directory, as a path from the repository root
     PROJECT     procyon.toml, parsed
@@ -66,6 +70,7 @@ with open(PLAN_FILE, encoding="utf-8") as _stream:
     PLAN = yaml.safe_load(_stream)
 if PLAN.get("id") != ANALYSIS:
     raise WorkflowError(f"{PLAN_FILE} has id {PLAN.get('id')!r}, not {ANALYSIS!r}")
+STACK = {entry["request"]: entry for entry in PLAN.get("stack") or []}
 
 # --config container_image=<path> names a local copy of that image (scripts/run_analysis.py passes
 # the unpacked copy on CVMFS after checking that it was built from the pinned digest).

@@ -154,13 +154,48 @@ What is and is not a gap:
 - A capability that exists in a newer release than the plan pins is not a gap either. Say so on
   the pull request: moving the pin is a plan amendment.
 
-`scripts/check_layout.py` checks every declaration, and reports where the register stands on
-each. `python3 scripts/stack_request.py` lists the declared gaps with their requests, and
+`scripts/check_layout.py` checks every declaration, and reports where the register and the plans
+stand on each. `python3 scripts/stack_request.py` lists the declared gaps with their requests, and
 `python3 scripts/stack_request.py <id>` prints the draft of the request — specification,
 reference implementation and validation, linked at the current commit — for a human to read,
 correct and file. Agents never file it, and never edit the register.
 
-When the register records a request as `delivered` and a plan that needs it has been amended to
-pin and consume the delivered capability, the pull request that moves `plans.lock` to that plan
-deletes the stand-in, every use of it, and its declaration. Until the plan says so, the stand-in
-stays: the plan, not the register, decides what an analysis runs.
+### From stand-in to stack
+
+The stack's version of a capability arrives in stages, and the register records each: `released`
+by its home project, `in_container`, `in_campaign`. None of them changes what an analysis runs.
+The plan does: its `stack` block names, for each request, the targets that rest on the capability
+and what they run at the pinned commit. `STACK["<id>"]` in a Snakefile is that entry.
+
+| Plan entry | The workflow |
+| --- | --- |
+| `source: stand_in`, `cross_check: false` | runs the stand-in. The state of every gap when it is first declared, with or without a plan entry. |
+| `source: in_workflow` | runs the stack's implementation itself: a rule that executes it from the plan's container on the simulated events of a dataset the plan lists, writing only the collections `replacement.collections` names, and downstream rules that read those. For EICrecon that rule is an `eicrecon` command with `-Ppodio:output_collections=` set to those collections. |
+| `source: campaign` | reads `replacement.collections` from the campaign's reconstructed output. No rule of the analysis computes the capability. |
+| `cross_check: true` | runs both on the same events, takes its result from `source`, and writes the quantities of `equivalence` to `acceptance/stack.<id>.yaml`. |
+| `transition: keep` | keeps the stand-in as the source for good; the plan says why (a generator-level target on generator files, which the reconstruction never reads). With `cross_check: true` the stack's implementation is run on matching events and compared, as above. |
+
+Rules:
+
+- **Select the source by `STACK["<id>"]["source"]`, and nothing else.** Do not test whether the
+  container has the algorithm or the file has the collection: a plan whose pin does not carry what
+  its `source` names is a plan defect, and the workflow should fail on it.
+- **The cross-check is evaluated on every sample.** `scripts/check_acceptance.py` applies the
+  relation of each `equivalence` criterion on the CI sample too, and fails when a cross-check the
+  plan runs emits nothing, or one it does not run emits something. Define the quantity as the
+  plan's README does; if the two versions disagree, that is a finding to report on the pull
+  request, not a tolerance to choose.
+- **Adopting a stage is a `plans.lock` bump.** The pull request that moves the pin to a plan with
+  a different `source` or `cross_check` brings the analysis into line in the same change. When
+  the plan no longer has the stand-in run (`source` is not `stand_in` and `cross_check` is
+  `false`), that pull request deletes the stand-in's use by the plan's targets, and, once no
+  target of any plan needs it, the stand-in, its tests and its declaration. The layout check
+  fails until it does. With `transition: keep` that state is never reached.
+- **Never move ahead of the plan.** A register entry that reads `in_container` or `in_campaign`
+  while the plan still says `stand_in` is information for the humans who amend plans. Say on your
+  pull request that the stage is available; change nothing.
+
+The scheduled `stack` workflow (`scripts/stack_probe.py`) looks, once a week, for what the
+register does not yet record: an upstream pull request merged and released, the release in the
+newest container, the collections in the newest campaign. It fails when the register is behind
+what it finds, and prints the evidence for the human who moves the entry.
