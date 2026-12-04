@@ -33,6 +33,12 @@ to physics analysis instead of formalized mathematics.
 | [ProcyonAnalyses](https://github.com/eic/ProcyonAnalyses) | Humans | The analysis plans: what to measure, on which inputs, with which definitions, and the numbers a result must meet. |
 | [ProcyonReview](https://github.com/eic/ProcyonReview) | Humans | The rubrics the AI reviewers judge a pull request against. |
 
+Beside them, [ProcyonTracker](https://github.com/eic/ProcyonTracker) holds issues only: what a
+pull request here cannot resolve by itself (a gap in a plan, a capability the shared EIC software
+lacks, a dataset, the environment, a human-owned path), filed by the agent that met it, decided by
+a human, and followed until this repository runs on the fix. `COORDINATION.md` defines how a pull
+request refers to such an issue.
+
 ## What carries over from EpsilonEridani, and what does not
 
 | EpsilonEridani | Procyon |
@@ -96,8 +102,9 @@ python3 scripts/run_analysis.py <Area>/<AnalysisName>   # the ci target in the p
 
 Procyon is new. One plan is `active`,
 [`Inclusive/NeutralCurrentReducedCrossSection`](analyses/Inclusive/NeutralCurrentReducedCrossSection/README.md),
-and the first of its targets is implemented. No target is discharged: no run on the complete
-datasets exists.
+and the first of its targets is implemented; the second is in an open pull request that waits on
+a plan amendment ([ProcyonTracker#1](https://github.com/eic/ProcyonTracker/issues/1)). No target
+is discharged: no run on the complete datasets exists.
 
 - **Running in CI** (`.github/workflows/ci.yml`) — the job `build`: lint, the tests, and the
   layout and pin checks; the job `reproduce`: `scripts/run_analysis.py` for each analysis, which
@@ -111,17 +118,23 @@ datasets exists.
   runner, with identical tables; under Apptainer with the image built from the registry and with
   the unpacked copy on CVMFS, in the container and with Snakemake on the host; a Rucio dataset
   recorded, resolved to replicas on disk and verified (`procyon.datasets`).
-- **Written, never run** — Snakemake from the host with the Slurm executor
-  (`scripts/run_analysis.py --slurm-account …`); the review engine, adapted in
+- **Running, operated by hand** — the worker,
+  [ProcyonWorker](https://github.com/eic/ProcyonWorker), a fork of EpsilonEridaniWorker, on one
+  operator's host: it authored the open pull request and its fix rounds; the review engine,
+  adapted in
   [ProcyonReview](https://github.com/eic/ProcyonReview/blob/main/docs/engine-integration.md),
-  which has not reviewed a pull request; the worker,
-  [ProcyonWorker](https://github.com/eic/ProcyonWorker), a fork of EpsilonEridaniWorker, which
-  has not run a round.
+  run by an operator under their own login: it has reviewed that pull request against the
+  rubrics. No review bot is installed and nothing merges on a review.
+- **Written, never run** — Snakemake from the host with the Slurm executor
+  (`scripts/run_analysis.py --slurm-account …`); the weekly `stack` probe
+  (`.github/workflows/stack.yml`), whose steps were run once by hand on a runner but which has
+  not yet run on its schedule.
 - **Written, never used** — the stack-gap declarations (`procyon/stack_gaps.yaml`, checked by
   `scripts/check_layout.py`), the request drafts of `scripts/stack_request.py`, the staged
   transition from a stand-in to the stack (the plan's `stack` block, `STACK` in a workflow, the
-  cross-check in `scripts/check_acceptance.py`) and the weekly `stack` probe: no gap is declared,
-  no plan has a `stack` block, and the register of stack requests in ProcyonAnalyses is empty.
+  cross-check in `scripts/check_acceptance.py`): no gap is declared, no plan has a `stack` block,
+  and the register of stack requests in ProcyonAnalyses is empty; the parking of fix rounds on a
+  tracker issue: one issue is filed and linked, and no fix round has yet been held back by it.
 - **Specified, not built** — the trusted pipeline that runs `full` after a merge, writes
   `reference/full/` and evaluates the acceptance criteria; automatic admission to the claims
   repository, [procyon-claims](https://github.com/eic/procyon-claims), where push access is
@@ -129,7 +142,8 @@ datasets exists.
   Until auto-merge exists, a pull request here is merged by a human.
 - **Human setup outstanding** — write access to the three repositories for the teams
   `@eic/procyon-humans` and `@eic/procyon-analysis-reviewers`, without which GitHub does not
-  resolve them in the `CODEOWNERS` files; branch protection requiring the `build` check.
+  resolve them in the `CODEOWNERS` files. `main` requires the `build` check, but the rule can
+  still be bypassed by administrators.
 
 ## License
 

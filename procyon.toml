@@ -13,6 +13,7 @@ plans = "eic/ProcyonAnalyses"
 review = "eic/ProcyonReview"
 worker = "eic/ProcyonWorker"
 claims = "eic/procyon-claims"
+tracker = "eic/ProcyonTracker"
 
 [plans]
 # The pin of the plans repository, and the branch a pinned commit must lie on.

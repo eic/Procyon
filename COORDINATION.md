@@ -57,6 +57,10 @@ The canonical reviewer posts exactly one issue comment per PR containing the mar
                      "replies_through":0,"ts":"...","runs":[...]}-->
 ```
 
+The optional field `needs` maps a rubric with an adverse state to who can act on its open findings:
+`{"bias":["plan"]}`. The owners are `author`, `plan`, `stack`, `input`, `environment` and
+`framework`; a rubric that is absent from `needs` is the author's to answer. It changes no state.
+
 `states` holds every rubric of the review. A state is `green` (approved at `head_sha`), `stale`
 (approved at an earlier commit), `blocking_request`, `blocking_block`, `error`, or `absent`. The
 PR is approved at `head_sha` when every state is `green`, and by nothing else in the comment.
@@ -140,6 +144,32 @@ that carry material for a request to an upstream project. It asks for nothing by
 the shared version is requested is a human decision, recorded in the plans repository under
 `StackRequests/`, and no agent files anything upstream.
 
+### What a pull request cannot resolve
+
+A matter that neither the author nor the pull request may change (a gap in a plan, a capability
+the shared EIC software lacks, a dataset, the environment, a human-owned path) is filed as an
+issue in the tracker, [eic/ProcyonTracker](https://github.com/eic/ProcyonTracker), whose README
+defines the classes and the sections. The issue carries one marker, by which duplicates are
+found; file a matter once, and comment on the open issue when it is already there:
+
+```text
+<!--procyon-tracker:v1 {"class":"plan","analysis":"<Area>/<AnalysisName>","target":"T<n>.<m>","key":"<slug>"}-->
+```
+
+A pull request with an open finding that waits on such an issue carries, on a line of its own in
+its description:
+
+```text
+<!--procyon-blocked-on:v1 {"issue":"eic/ProcyonTracker#<n>"}-->
+```
+
+The marker lifts no finding: the pull request cannot merge until the issue is resolved. A
+cooperating fixer leaves the pull request alone while the scoreboard's `needs` names only owners
+other than the author for every rubric with an adverse state **and** the description links an
+open issue of the tracker; it resumes when the head changes or the issue closes. The first
+condition is the reviewers' word, so that an author cannot park its own pull request. Agents
+never label, close or edit an issue in the tracker.
+
 ## Section 5: Destructive actions, merge and close `[HARD]` guards
 
 Merge only when a GitHub-visible review shows every rubric green for the current head;
@@ -174,5 +204,6 @@ outcome of skipping the `[COOP]` machinery is duplicated compute, never lost wor
 wrongly closed PR.
 
 Versioned `v1`. Changes that alter the wire formats (`procyon-claim`,
-`procyon-target`, `procyon-stack-gap`, `procyon-meta` schemas, or the ref namespace) bump the
+`procyon-target`, `procyon-stack-gap`, `procyon-tracker`, `procyon-blocked-on`, `procyon-meta`
+schemas, or the ref namespace) bump the
 schema version and this document.
